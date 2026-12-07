@@ -39,4 +39,13 @@
     <string name="cd_play_pause">Reproducir o pausar</string>
     <string name="cd_next">Siguiente</string>
     <string name="cd_corner_action">Acción rápida</string>
+    <string name="cd_more_actions">Más controles</string>
+    <string name="cd_switch_tv">Cambiar TV</string>
+    <string name="dialog_switch_tv_title">Elegir TV</string>
+    <string name="dialog_more_actions_title">Más controles</string>
+    <string name="action_mouse_mode">Puntero Mouse TV</string>
+    <string name="action_exit_mouse">Salir del Mouse</string>
+    <string name="mouse_mode_label">Mouse activo\nDeslizá para mover • Tocá clic</string>
+    <string name="action_rewind">Retroceder</string>
+    <string name="action_fast_forward">Adelantar</string>
 </resources>

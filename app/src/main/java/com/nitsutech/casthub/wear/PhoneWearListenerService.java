@@ -122,6 +122,29 @@ public class PhoneWearListenerService extends WearableListenerService {
                 app.getSessionPool().executeBatchKeyAction(app.getProfileStore().getSavedTvs(), keyCode);
                 break;
             }
+            case "POINTER_MOVE": {
+                float dx = cmd.has("dx") ? cmd.get("dx").getAsFloat() : 0f;
+                float dy = cmd.has("dy") ? cmd.get("dy").getAsFloat() : 0f;
+                try {
+                    app.getCompanionClient().movePointer(target.getHost(), dx, dy);
+                } catch (Exception ignored) {
+                }
+                break;
+            }
+            case "POINTER_CLICK": {
+                try {
+                    app.getCompanionClient().clickPointer(target.getHost());
+                } catch (Exception ignored) {
+                }
+                break;
+            }
+            case "POINTER_HIDE": {
+                try {
+                    app.getCompanionClient().hidePointer(target.getHost());
+                } catch (Exception ignored) {
+                }
+                break;
+            }
             default:
                 break;
         }

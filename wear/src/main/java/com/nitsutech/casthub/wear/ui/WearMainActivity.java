@@ -40,7 +40,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Wear OS main remote controller supporting dynamic phone-synced layouts, rotary bezel volume, voice & keyboard.
+ * Wear OS main remote controller supporting dynamic phone-synced layouts, TV switcher, rotary volume,
+ * voice dictation, keyboard, more-actions menu, and locked-swipe Mouse Pointer mode.
  */
 public class WearMainActivity extends AppCompatActivity implements WatchBridgeClient.Listener {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -52,6 +53,7 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
 
     private boolean localTouchpadOverride;
     private boolean hasLocalPadOverride;
+    private boolean mouseModeActive;
     private long lastRotaryStepMs;
 
     private final Runnable hideRotaryHud = () -> {
@@ -92,12 +94,18 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         tvHeaderTv = findViewById(R.id.tvWearHeaderTv);
         tvRotaryHud = findViewById(R.id.tvWearRotaryHud);
 
+        tvHeaderTv.setOnClickListener(v -> showQuickTvSelectorDialog());
+
         pagesAdapter = new PagesAdapter();
         viewPager.setAdapter(pagesAdapter);
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (mouseModeActive) {
+                    exitMouseMode();
+                    return;
+                }
                 if (viewPager.getCurrentItem() > 0) {
                     viewPager.setCurrentItem(0, true);
                     return;
@@ -166,8 +174,116 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
 
     private void reloadUiFromStore() {
         TvProfile active = app.getProfileStore().getActiveOrFirstTv();
-        tvHeaderTv.setText(active != null ? active.getName() : getString(R.string.app_name));
+        tvHeaderTv.setText(active != null
+                ? (active.getName() + " ▾")
+                : (getString(R.string.app_name) + " ▾"));
         pagesAdapter.refreshPages(app.getProfileStore().getWearLayoutConfig().getEnabledPages());
+    }
+
+    private void enterMouseMode() {
+        mouseModeActive = true;
+        viewPager.setUserInputEnabled(false);
+        viewPager.setCurrentItem(0, false);
+        pagesAdapter.notifyDataSetChanged();
+    }
+
+    private void exitMouseMode() {
+        mouseModeActive = false;
+        viewPager.setUserInputEnabled(true);
+        app.getBridgeClient().sendPointerHide();
+        pagesAdapter.notifyDataSetChanged();
+    }
+
+    private void showQuickTvSelectorDialog() {
+        List<TvProfile> tvs = app.getProfileStore().getSavedTvs();
+        TvProfile active = app.getProfileStore().getActiveOrFirstTv();
+
+        List<String> labels = new ArrayList<>();
+        for (TvProfile tv : tvs) {
+            boolean isActive = active != null && tv.getId().equals(active.getId());
+            labels.add(isActive ? ("● " + tv.getName()) : tv.getName());
+        }
+        labels.add("↻ " + getString(R.string.btn_sync_phone));
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.dialog_switch_tv_title)
+                .setItems(labels.toArray(new String[0]), (d, which) -> {
+                    if (which < tvs.size()) {
+                        TvProfile chosen = tvs.get(which);
+                        app.getBridgeClient().selectTv(chosen.getId());
+                        reloadUiFromStore();
+                        Toast.makeText(this, getString(R.string.msg_tv_selected, chosen.getName()),
+                                Toast.LENGTH_SHORT).show();
+                    } else {
+                        app.getBridgeClient().pullLatestDataItemAndRequestSync();
+                    }
+                })
+                .show();
+    }
+
+    private void showMoreActionsDialog() {
+        List<RowEntry> entries = buildExtraActionEntries();
+        String[] labels = new String[entries.size()];
+        for (int i = 0; i < entries.size(); i++) {
+            labels[i] = entries.get(i).label;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.dialog_more_actions_title)
+                .setItems(labels, (d, which) -> {
+                    if (which >= 0 && which < entries.size()) {
+                        entries.get(which).onClick.run();
+                    }
+                })
+                .show();
+    }
+
+    private List<RowEntry> buildExtraActionEntries() {
+        List<RowEntry> rows = new ArrayList<>();
+        rows.add(new RowEntry(R.drawable.ic_apps,
+                mouseModeActive ? getString(R.string.action_exit_mouse) : getString(R.string.action_mouse_mode),
+                () -> {
+                    if (mouseModeActive) {
+                        exitMouseMode();
+                    } else {
+                        enterMouseMode();
+                    }
+                }));
+        rows.add(new RowEntry(R.drawable.ic_tv, getString(R.string.dialog_switch_tv_title),
+                this::showQuickTvSelectorDialog));
+        rows.add(new RowEntry(R.drawable.ic_keyboard, getString(R.string.action_keyboard),
+                this::openKeyboardDialog));
+        rows.add(new RowEntry(R.drawable.ic_mic, getString(R.string.action_voice),
+                this::launchVoiceDictation));
+        rows.add(new RowEntry(R.drawable.ic_vol_mute, getString(R.string.action_mute),
+                () -> executeAction(WearLayoutConfig.ACT_MUTE)));
+        rows.add(new RowEntry(R.drawable.ic_power, getString(R.string.action_power),
+                () -> executeAction(WearLayoutConfig.ACT_POWER)));
+        rows.add(new RowEntry(R.drawable.ic_search, getString(R.string.action_search),
+                () -> executeAction(WearLayoutConfig.ACT_SEARCH)));
+        rows.add(new RowEntry(R.drawable.ic_rewind, getString(R.string.action_rewind),
+                () -> executeAction(WearLayoutConfig.ACT_REWIND)));
+        rows.add(new RowEntry(R.drawable.ic_fast_forward, getString(R.string.action_fast_forward),
+                () -> executeAction(WearLayoutConfig.ACT_FAST_FORWARD)));
+        rows.add(new RowEntry(R.drawable.ic_vol_down, getString(R.string.action_vol_down),
+                () -> executeAction(WearLayoutConfig.ACT_VOL_DOWN)));
+        rows.add(new RowEntry(R.drawable.ic_vol_up, getString(R.string.action_vol_up),
+                () -> executeAction(WearLayoutConfig.ACT_VOL_UP)));
+        rows.add(new RowEntry(R.drawable.ic_apps, getString(R.string.action_toggle_touchpad), () -> {
+            if (mouseModeActive) {
+                exitMouseMode();
+            }
+            WearLayoutConfig cfg = app.getProfileStore().getWearLayoutConfig();
+            boolean currentTouch = hasLocalPadOverride
+                    ? localTouchpadOverride
+                    : WearLayoutConfig.PAD_TOUCHPAD.equals(cfg.getPrimaryPadMode());
+            localTouchpadOverride = !currentTouch;
+            hasLocalPadOverride = true;
+            pagesAdapter.notifyDataSetChanged();
+            viewPager.setCurrentItem(0, true);
+        }));
+        rows.add(new RowEntry(R.drawable.ic_play_pause, getString(R.string.action_pause_all),
+                () -> app.getBridgeClient().sendBatchKey(RemoteMessages.KEYCODE_MEDIA_PAUSE)));
+        return rows;
     }
 
     private void executeAction(String actionId) {
@@ -191,6 +307,12 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
             case WearLayoutConfig.ACT_SEARCH:
                 app.getBridgeClient().sendKey(RemoteMessages.KEYCODE_SEARCH, RemoteMessages.DIRECTION_SHORT);
                 break;
+            case WearLayoutConfig.ACT_REWIND:
+                app.getBridgeClient().sendKey(RemoteMessages.KEYCODE_MEDIA_REWIND, RemoteMessages.DIRECTION_SHORT);
+                break;
+            case WearLayoutConfig.ACT_FAST_FORWARD:
+                app.getBridgeClient().sendKey(RemoteMessages.KEYCODE_MEDIA_FAST_FORWARD, RemoteMessages.DIRECTION_SHORT);
+                break;
             case WearLayoutConfig.ACT_VOL_DOWN:
                 app.getBridgeClient().adjustVolume(-1);
                 break;
@@ -202,6 +324,13 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 break;
             case WearLayoutConfig.ACT_KEYBOARD:
                 openKeyboardDialog();
+                break;
+            case WearLayoutConfig.ACT_MOUSE:
+                if (mouseModeActive) {
+                    exitMouseMode();
+                } else {
+                    enterMouseMode();
+                }
                 break;
             default:
                 break;
@@ -261,8 +390,11 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
             case WearLayoutConfig.ACT_MUTE: return R.drawable.ic_vol_mute;
             case WearLayoutConfig.ACT_POWER: return R.drawable.ic_power;
             case WearLayoutConfig.ACT_SEARCH: return R.drawable.ic_search;
+            case WearLayoutConfig.ACT_REWIND: return R.drawable.ic_rewind;
+            case WearLayoutConfig.ACT_FAST_FORWARD: return R.drawable.ic_fast_forward;
             case WearLayoutConfig.ACT_VOL_DOWN: return R.drawable.ic_vol_down;
             case WearLayoutConfig.ACT_VOL_UP: return R.drawable.ic_vol_up;
+            case WearLayoutConfig.ACT_MOUSE: return R.drawable.ic_apps;
             default: return R.drawable.ic_apps;
         }
     }
@@ -277,8 +409,11 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
             case WearLayoutConfig.ACT_MUTE: return R.string.action_mute;
             case WearLayoutConfig.ACT_POWER: return R.string.action_power;
             case WearLayoutConfig.ACT_SEARCH: return R.string.action_search;
+            case WearLayoutConfig.ACT_REWIND: return R.string.action_rewind;
+            case WearLayoutConfig.ACT_FAST_FORWARD: return R.string.action_fast_forward;
             case WearLayoutConfig.ACT_VOL_DOWN: return R.string.action_vol_down;
             case WearLayoutConfig.ACT_VOL_UP: return R.string.action_vol_up;
+            case WearLayoutConfig.ACT_MOUSE: return R.string.action_mouse_mode;
             default: return R.string.app_name;
         }
     }
@@ -337,14 +472,16 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
 
     private void bindRemotePage(View root) {
         WearLayoutConfig cfg = app.getProfileStore().getWearLayoutConfig();
-        boolean useTouchpad = hasLocalPadOverride
+        boolean useTouchpad = mouseModeActive || (hasLocalPadOverride
                 ? localTouchpadOverride
-                : WearLayoutConfig.PAD_TOUCHPAD.equals(cfg.getPrimaryPadMode());
+                : WearLayoutConfig.PAD_TOUCHPAD.equals(cfg.getPrimaryPadMode()));
 
         View dpad = root.findViewById(R.id.wearDpadContainer);
         View touchpad = root.findViewById(R.id.wearTouchpadContainer);
+        TextView tpLabel = root.findViewById(R.id.tvWearTouchpadLabel);
         dpad.setVisibility(useTouchpad ? View.GONE : View.VISIBLE);
         touchpad.setVisibility(useTouchpad ? View.VISIBLE : View.GONE);
+        tpLabel.setText(mouseModeActive ? R.string.mouse_mode_label : R.string.touchpad_label);
 
         WearDpadHoldListener.Dispatcher disp = (k, d) -> app.getBridgeClient().sendKey(k, d);
         root.findViewById(R.id.btnWearUp).setOnTouchListener(
@@ -359,7 +496,28 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 new WearDpadHoldListener(RemoteMessages.KEYCODE_DPAD_CENTER, disp));
 
         WearTouchpadView tp = root.findViewById(R.id.wearTouchpadView);
-        tp.setKeyListener((k, d) -> app.getBridgeClient().sendKey(k, d));
+        tp.setMouseMode(mouseModeActive);
+        tp.setKeyListener(new WearTouchpadView.KeyListener() {
+            @Override
+            public void onKey(int keyCode, int direction) {
+                app.getBridgeClient().sendKey(keyCode, direction);
+            }
+
+            @Override
+            public void onPointerMove(float dx, float dy) {
+                app.getBridgeClient().sendPointerMove(dx, dy);
+            }
+
+            @Override
+            public void onPointerClick() {
+                app.getBridgeClient().sendPointerClick();
+            }
+        });
+
+        root.findViewById(R.id.btnWearMoreActions).setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            showMoreActionsDialog();
+        });
 
         ImageButton[] corners = {
                 root.findViewById(R.id.btnCorner0),
@@ -369,9 +527,20 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         };
         List<String> cornerIds = cfg.getCornerButtons();
         for (int i = 0; i < corners.length; i++) {
-            if (i < cornerIds.size()) {
+            if (mouseModeActive && i == 2) {
+                // Dedicated bottom-left Exit Mouse button while pointer mode locks swipe
+                corners[i].setVisibility(View.VISIBLE);
+                corners[i].setBackgroundResource(R.drawable.bg_wear_ok);
+                corners[i].setImageResource(R.drawable.ic_back);
+                corners[i].setContentDescription(getString(R.string.action_exit_mouse));
+                corners[i].setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                    exitMouseMode();
+                });
+            } else if (i < cornerIds.size()) {
                 String actionId = cornerIds.get(i);
                 corners[i].setVisibility(View.VISIBLE);
+                corners[i].setBackgroundResource(R.drawable.bg_wear_circle);
                 corners[i].setImageResource(iconForAction(actionId));
                 corners[i].setContentDescription(getString(labelForAction(actionId)));
                 corners[i].setOnClickListener(v -> {
@@ -429,7 +598,17 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         rv.setLayoutManager(new LinearLayoutManager(this));
 
         List<RowEntry> rows = new ArrayList<>();
+        rows.add(new RowEntry(R.drawable.ic_apps,
+                mouseModeActive ? getString(R.string.action_exit_mouse) : getString(R.string.action_mouse_mode),
+                () -> {
+                    if (mouseModeActive) {
+                        exitMouseMode();
+                    } else {
+                        enterMouseMode();
+                    }
+                }));
         rows.add(new RowEntry(R.drawable.ic_apps, getString(R.string.action_toggle_touchpad), () -> {
+            if (mouseModeActive) exitMouseMode();
             WearLayoutConfig cfg = app.getProfileStore().getWearLayoutConfig();
             boolean currentTouch = hasLocalPadOverride
                     ? localTouchpadOverride
@@ -461,23 +640,19 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         TvProfile active = app.getProfileStore().getActiveOrFirstTv();
         List<RowEntry> rows = new ArrayList<>();
 
-        if (tvs.isEmpty()) {
-            rows.add(new RowEntry(R.drawable.ic_tv, getString(R.string.btn_sync_phone),
-                    () -> app.getBridgeClient().pullLatestDataItemAndRequestSync()));
-        } else {
-            for (TvProfile tv : tvs) {
-                boolean isActive = active != null && tv.getId().equals(active.getId());
-                String label = isActive ? ("● " + tv.getName()) : tv.getName();
-                rows.add(new RowEntry(R.drawable.ic_tv, label, () -> {
-                    app.getBridgeClient().selectTv(tv.getId());
-                    tvHeaderTv.setText(tv.getName());
-                    Toast.makeText(this, getString(R.string.msg_tv_selected, tv.getName()),
-                            Toast.LENGTH_SHORT).show();
-                    viewPager.setCurrentItem(0, true);
-                    pagesAdapter.notifyDataSetChanged();
-                }));
-            }
+        for (TvProfile tv : tvs) {
+            boolean isActive = active != null && tv.getId().equals(active.getId());
+            String label = isActive ? ("● " + tv.getName()) : tv.getName();
+            rows.add(new RowEntry(R.drawable.ic_tv, label, () -> {
+                app.getBridgeClient().selectTv(tv.getId());
+                reloadUiFromStore();
+                Toast.makeText(this, getString(R.string.msg_tv_selected, tv.getName()),
+                        Toast.LENGTH_SHORT).show();
+                viewPager.setCurrentItem(0, true);
+            }));
         }
+        rows.add(new RowEntry(R.drawable.ic_tv, getString(R.string.btn_sync_phone),
+                () -> app.getBridgeClient().pullLatestDataItemAndRequestSync()));
         rv.setAdapter(new WearRowAdapter(rows));
     }
 

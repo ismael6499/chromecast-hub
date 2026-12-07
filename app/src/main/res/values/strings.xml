@@ -181,6 +181,7 @@
     <string name="wear_page_tv_switcher">TV Switcher</string>
     <string name="wear_action_voice">Voice to TV</string>
     <string name="wear_action_keyboard">Watch Keyboard</string>
+    <string name="wear_action_mouse">TV Mouse Cursor</string>
     <string name="wear_btn_sync_now">Sync to Watch Now</string>
     <string name="wear_btn_reset">Reset Default</string>
     <string name="wear_sync_success">Synced layout &amp; %1$d TVs to Watch</string>

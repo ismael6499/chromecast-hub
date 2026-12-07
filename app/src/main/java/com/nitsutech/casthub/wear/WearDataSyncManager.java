@@ -157,6 +157,12 @@ public final class WearDataSyncManager {
                 return R.drawable.ic_vol_down;
             case WearLayoutConfig.ACT_VOL_UP:
                 return R.drawable.ic_vol_up;
+            case WearLayoutConfig.ACT_MOUSE:
+                return R.drawable.ic_touchpad;
+            case WearLayoutConfig.ACT_REWIND:
+                return R.drawable.ic_rewind;
+            case WearLayoutConfig.ACT_FAST_FORWARD:
+                return R.drawable.ic_fast_forward;
             default:
                 return R.drawable.ic_apps;
         }
@@ -185,6 +191,12 @@ public final class WearDataSyncManager {
                 return R.string.btn_vol_down;
             case WearLayoutConfig.ACT_VOL_UP:
                 return R.string.btn_vol_up;
+            case WearLayoutConfig.ACT_MOUSE:
+                return R.string.wear_action_mouse;
+            case WearLayoutConfig.ACT_REWIND:
+                return R.string.btn_rewind;
+            case WearLayoutConfig.ACT_FAST_FORWARD:
+                return R.string.btn_fast_forward;
             default:
                 return R.string.app_name;
         }

@@ -2,8 +2,6 @@ package com.nitsutech.casthub.wear.ui;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
-import android.os.Handler;
-import android.os.Looper;
 import android.util.AttributeSet;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
@@ -12,11 +10,13 @@ import android.view.View;
 import com.nitsutech.casthub.core.proto.RemoteMessages;
 
 /**
- * Compact circular touchpad for Wear OS translating swipes into DPAD navigation and taps into OK.
+ * Compact circular touchpad for Wear OS supporting DPAD swipes and TV Mouse Pointer mode.
  */
 public class WearTouchpadView extends View {
     public interface KeyListener {
         void onKey(int keyCode, int direction);
+        default void onPointerMove(float dx, float dy) {}
+        default void onPointerClick() {}
     }
 
     private static final float SWIPE_STEP_DP = 28f;
@@ -25,10 +25,13 @@ public class WearTouchpadView extends View {
     private final float swipeStepPx;
     private final float tapSlopPx;
     private KeyListener listener;
+    private boolean mouseMode;
     private float startX;
     private float startY;
     private float anchorX;
     private float anchorY;
+    private float lastPointerX;
+    private float lastPointerY;
     private boolean moved;
 
     public WearTouchpadView(Context context) {
@@ -46,6 +49,10 @@ public class WearTouchpadView extends View {
         this.listener = listener;
     }
 
+    public void setMouseMode(boolean mouseMode) {
+        this.mouseMode = mouseMode;
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(MotionEvent event) {
@@ -56,6 +63,8 @@ public class WearTouchpadView extends View {
                 startY = event.getY();
                 anchorX = startX;
                 anchorY = startY;
+                lastPointerX = startX;
+                lastPointerY = startY;
                 moved = false;
                 return true;
             case MotionEvent.ACTION_MOVE:
@@ -63,6 +72,16 @@ public class WearTouchpadView extends View {
                 float dyT = event.getY() - startY;
                 if (!moved && Math.hypot(dxT, dyT) > tapSlopPx) {
                     moved = true;
+                }
+                if (mouseMode) {
+                    float stepDx = event.getX() - lastPointerX;
+                    float stepDy = event.getY() - lastPointerY;
+                    if (Math.hypot(stepDx, stepDy) >= 5f && listener != null) {
+                        listener.onPointerMove(stepDx * 3.0f, stepDy * 3.0f);
+                        lastPointerX = event.getX();
+                        lastPointerY = event.getY();
+                    }
+                    return true;
                 }
                 if (moved) {
                     float dx = event.getX() - anchorX;
@@ -81,7 +100,12 @@ public class WearTouchpadView extends View {
             case MotionEvent.ACTION_UP:
                 getParent().requestDisallowInterceptTouchEvent(false);
                 if (!moved) {
-                    dispatch(RemoteMessages.KEYCODE_DPAD_CENTER);
+                    if (mouseMode && listener != null) {
+                        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                        listener.onPointerClick();
+                    } else {
+                        dispatch(RemoteMessages.KEYCODE_DPAD_CENTER);
+                    }
                 }
                 return true;
             case MotionEvent.ACTION_CANCEL:

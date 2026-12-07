@@ -69,5 +69,7 @@ public class TvProfileStoreTest {
         assertEquals(WearLayoutConfig.PAD_TOUCHPAD, reopened2.getWearLayoutConfig().getPrimaryPadMode());
         assertFalse(reopened2.getWearLayoutConfig().isRotaryVolumeEnabled());
         assertEquals(4, reopened2.getWearLayoutConfig().getCornerButtons().size());
+        assertEquals(WearLayoutConfig.ACT_VOICE, reopened2.getWearLayoutConfig().getCornerButtons().get(0));
+        assertEquals(WearLayoutConfig.ACT_BACK, reopened2.getWearLayoutConfig().getCornerButtons().get(2));
     }
 }

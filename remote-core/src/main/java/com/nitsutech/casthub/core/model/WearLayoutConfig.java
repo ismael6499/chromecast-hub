@@ -26,6 +26,10 @@ public class WearLayoutConfig {
     public static final String ACT_SEARCH = "SEARCH";
     public static final String ACT_VOL_DOWN = "VOL_DOWN";
     public static final String ACT_VOL_UP = "VOL_UP";
+    public static final String ACT_MOUSE = "MOUSE";
+    public static final String ACT_REWIND = "REWIND";
+    public static final String ACT_FAST_FORWARD = "FAST_FORWARD";
+    public static final int CURRENT_SCHEMA_VERSION = 2;
 
     public static class ToggleItem {
         public String id;
@@ -40,6 +44,7 @@ public class WearLayoutConfig {
         }
     }
 
+    private int schemaVersion = CURRENT_SCHEMA_VERSION;
     private String primaryPadMode = PAD_DPAD;
     private boolean rotaryVolumeEnabled = true;
     private List<ToggleItem> pages = defaultPages();
@@ -51,6 +56,7 @@ public class WearLayoutConfig {
 
     public static WearLayoutConfig createDefault() {
         WearLayoutConfig cfg = new WearLayoutConfig();
+        cfg.schemaVersion = CURRENT_SCHEMA_VERSION;
         cfg.updatedAtMs = System.currentTimeMillis();
         return cfg;
     }
@@ -66,17 +72,28 @@ public class WearLayoutConfig {
 
     public static List<ToggleItem> defaultButtons() {
         return new ArrayList<>(Arrays.asList(
-                new ToggleItem(ACT_BACK, true),
-                new ToggleItem(ACT_HOME, true),
                 new ToggleItem(ACT_VOICE, true),
+                new ToggleItem(ACT_HOME, true),
+                new ToggleItem(ACT_BACK, true),
                 new ToggleItem(ACT_PLAY_PAUSE, true),
+                new ToggleItem(ACT_MOUSE, true),
                 new ToggleItem(ACT_KEYBOARD, true),
                 new ToggleItem(ACT_MUTE, true),
                 new ToggleItem(ACT_POWER, true),
                 new ToggleItem(ACT_SEARCH, true),
+                new ToggleItem(ACT_REWIND, true),
+                new ToggleItem(ACT_FAST_FORWARD, true),
                 new ToggleItem(ACT_VOL_DOWN, false),
                 new ToggleItem(ACT_VOL_UP, false)
         ));
+    }
+
+    public int getSchemaVersion() {
+        return schemaVersion;
+    }
+
+    public void setSchemaVersion(int schemaVersion) {
+        this.schemaVersion = schemaVersion;
     }
 
     public String getPrimaryPadMode() {

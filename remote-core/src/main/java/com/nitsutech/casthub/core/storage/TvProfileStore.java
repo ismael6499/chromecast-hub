@@ -218,8 +218,10 @@ public final class TvProfileStore {
     }
 
     public synchronized WearLayoutConfig getWearLayoutConfig() {
-        if (data.wearLayoutConfig == null) {
+        if (data.wearLayoutConfig == null
+                || data.wearLayoutConfig.getSchemaVersion() < WearLayoutConfig.CURRENT_SCHEMA_VERSION) {
             data.wearLayoutConfig = WearLayoutConfig.createDefault();
+            persist();
         }
         return data.wearLayoutConfig;
     }

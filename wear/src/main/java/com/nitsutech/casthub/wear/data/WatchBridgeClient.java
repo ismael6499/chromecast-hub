@@ -324,6 +324,59 @@ public final class WatchBridgeClient {
         });
     }
 
+    public void sendPointerMove(float dx, float dy) {
+        TvProfile active = store.getActiveOrFirstTv();
+        if (active == null) return;
+        JsonObject cmd = new JsonObject();
+        cmd.addProperty("type", "POINTER_MOVE");
+        cmd.addProperty("tvId", active.getId());
+        cmd.addProperty("dx", dx);
+        cmd.addProperty("dy", dy);
+        executor.execute(() -> {
+            if (!sendToPhoneBridge(cmd)) {
+                try {
+                    JsonObject body = new JsonObject();
+                    body.addProperty("dx", dx);
+                    body.addProperty("dy", dy);
+                    httpPost(active.getHost(), "/api/pointer/move", gson.toJson(body));
+                } catch (Exception ignored) {
+                }
+            }
+        });
+    }
+
+    public void sendPointerClick() {
+        TvProfile active = store.getActiveOrFirstTv();
+        if (active == null) return;
+        JsonObject cmd = new JsonObject();
+        cmd.addProperty("type", "POINTER_CLICK");
+        cmd.addProperty("tvId", active.getId());
+        executor.execute(() -> {
+            if (!sendToPhoneBridge(cmd)) {
+                try {
+                    httpPost(active.getHost(), "/api/pointer/click", "{}");
+                } catch (Exception ignored) {
+                }
+            }
+        });
+    }
+
+    public void sendPointerHide() {
+        TvProfile active = store.getActiveOrFirstTv();
+        if (active == null) return;
+        JsonObject cmd = new JsonObject();
+        cmd.addProperty("type", "POINTER_HIDE");
+        cmd.addProperty("tvId", active.getId());
+        executor.execute(() -> {
+            if (!sendToPhoneBridge(cmd)) {
+                try {
+                    httpPost(active.getHost(), "/api/pointer/hide", "{}");
+                } catch (Exception ignored) {
+                }
+            }
+        });
+    }
+
     private boolean hasConnectedPhoneNode() {
         try {
             List<Node> nodes = Tasks.await(Wearable.getNodeClient(context).getConnectedNodes());

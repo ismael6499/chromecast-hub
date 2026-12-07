@@ -181,6 +181,7 @@
     <string name="wear_page_tv_switcher">Selector de TVs</string>
     <string name="wear_action_voice">Voz a TV</string>
     <string name="wear_action_keyboard">Teclado reloj</string>
+    <string name="wear_action_mouse">Cursor Mouse TV</string>
     <string name="wear_btn_sync_now">Sincronizar con el reloj</string>
     <string name="wear_btn_reset">Restaurar</string>
     <string name="wear_sync_success">Diseño y %1$d TVs sincronizados con el reloj</string>
