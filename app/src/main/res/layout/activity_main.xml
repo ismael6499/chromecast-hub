@@ -179,14 +179,15 @@
                             app:cornerRadius="17dp" />
                     </LinearLayout>
 
-                    <!-- Live TV Telemetry Pills (Power, Volume, Current App) -->
+                    <!-- Live TV Telemetry Pills (fixed height to prevent D-Pad/Touchpad layout shift) -->
                     <LinearLayout
                         android:id="@+id/layoutTelemetryRow"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
+                        android:layout_height="24dp"
                         android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:visibility="gone">
+                        android:visibility="invisible">
 
                         <TextView
                             android:id="@+id/tvTelemetryPower"
@@ -194,6 +195,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginEnd="8dp"
                             android:background="@color/ch_surface_elevated"
+                            android:maxLines="1"
                             android:paddingHorizontal="8dp"
                             android:paddingVertical="3dp"
                             android:textColor="@color/ch_text_secondary"
@@ -205,6 +207,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginEnd="8dp"
                             android:background="@color/ch_surface_elevated"
+                            android:maxLines="1"
                             android:paddingHorizontal="8dp"
                             android:paddingVertical="3dp"
                             android:textColor="@color/ch_text_secondary"
@@ -224,165 +227,6 @@
                             android:textColor="@color/ch_primary"
                             android:textSize="11sp"
                             android:visibility="gone" />
-                    </LinearLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- TV Companion Hub Card (Now Playing, Volume Slider & Live Screen Preview) -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardCompanionHub"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:visibility="gone"
-                app:cardBackgroundColor="@color/ch_surface"
-                app:cardCornerRadius="18dp"
-                app:strokeColor="@color/ch_outline"
-                app:strokeWidth="1dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="12dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <ImageView
-                            android:id="@+id/ivMediaArt"
-                            android:layout_width="42dp"
-                            android:layout_height="42dp"
-                            android:background="@color/ch_surface_elevated"
-                            android:importantForAccessibility="no"
-                            android:scaleType="centerCrop"
-                            android:src="@drawable/ic_tv" />
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="10dp"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:id="@+id/tvMediaTitle"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:ellipsize="end"
-                                android:maxLines="1"
-                                android:text="@string/companion_now_playing_idle"
-                                android:textColor="@color/ch_text_primary"
-                                android:textSize="13sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/tvMediaSubtitle"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:ellipsize="end"
-                                android:maxLines="1"
-                                android:text="@string/companion_now_playing_sub"
-                                android:textColor="@color/ch_text_secondary"
-                                android:textSize="11sp" />
-                        </LinearLayout>
-
-                        <ImageButton
-                            android:id="@+id/btnMediaPrev"
-                            android:layout_width="34dp"
-                            android:layout_height="34dp"
-                            android:background="?attr/selectableItemBackgroundBorderless"
-                            android:contentDescription="@string/cd_media_prev"
-                            android:src="@drawable/ic_rewind"
-                            app:tint="@color/ch_text_primary" />
-
-                        <ImageButton
-                            android:id="@+id/btnMediaPlayPause"
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
-                            android:background="?attr/selectableItemBackgroundBorderless"
-                            android:contentDescription="@string/cd_media_play_pause"
-                            android:src="@drawable/ic_play_pause"
-                            app:tint="@color/ch_primary" />
-
-                        <ImageButton
-                            android:id="@+id/btnMediaNext"
-                            android:layout_width="34dp"
-                            android:layout_height="34dp"
-                            android:background="?attr/selectableItemBackgroundBorderless"
-                            android:contentDescription="@string/cd_media_next"
-                            android:src="@drawable/ic_fast_forward"
-                            app:tint="@color/ch_text_primary" />
-                    </LinearLayout>
-
-                    <SeekBar
-                        android:id="@+id/seekMediaProgress"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:visibility="gone" />
-
-                    <!-- Live Volume Slider + Preview Toggle -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <ImageView
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_vol_up"
-                            app:tint="@color/ch_text_secondary" />
-
-                        <SeekBar
-                            android:id="@+id/seekVolume"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnTogglePreview"
-                            style="@style/Widget.Material3.Button.TonalButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="34dp"
-                            android:minWidth="0dp"
-                            android:paddingHorizontal="12dp"
-                            android:text="@string/companion_preview_show"
-                            android:textSize="11sp"
-                            app:backgroundTint="@color/ch_primary_container"
-                            app:cornerRadius="17dp" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/layoutScreenPreview"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <ImageView
-                            android:id="@+id/ivScreenPreview"
-                            android:layout_width="match_parent"
-                            android:layout_height="180dp"
-                            android:background="@color/ch_bg"
-                            android:importantForAccessibility="no"
-                            android:scaleType="fitCenter" />
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:gravity="center"
-                            android:text="@string/companion_preview_drm_note"
-                            android:textColor="@color/ch_text_secondary"
-                            android:textSize="10sp" />
                     </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -432,9 +276,10 @@
                         android:layout_width="0dp"
                         android:layout_height="40dp"
                         android:layout_weight="1"
+                        android:alpha="0.45"
+                        android:enabled="false"
                         android:text="@string/mode_mouse"
-                        android:textSize="12sp"
-                        android:visibility="gone" />
+                        android:textSize="12sp" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
 
                 <com.google.android.material.button.MaterialButton
@@ -717,6 +562,165 @@
                     app:icon="@drawable/ic_vol_up"
                     app:iconSize="18dp" />
             </LinearLayout>
+
+            <!-- TV Companion Hub Card placed below remote controls so D-Pad/Touchpad never shifts -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardCompanionHub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:visibility="gone"
+                app:cardBackgroundColor="@color/ch_surface"
+                app:cardCornerRadius="18dp"
+                app:strokeColor="@color/ch_outline"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:id="@+id/ivMediaArt"
+                            android:layout_width="42dp"
+                            android:layout_height="42dp"
+                            android:background="@color/ch_surface_elevated"
+                            android:importantForAccessibility="no"
+                            android:scaleType="centerCrop"
+                            android:src="@drawable/ic_tv" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/tvMediaTitle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="@string/companion_now_playing_idle"
+                                android:textColor="@color/ch_text_primary"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvMediaSubtitle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="@string/companion_now_playing_sub"
+                                android:textColor="@color/ch_text_secondary"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+
+                        <ImageButton
+                            android:id="@+id/btnMediaPrev"
+                            android:layout_width="34dp"
+                            android:layout_height="34dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="@string/cd_media_prev"
+                            android:src="@drawable/ic_rewind"
+                            app:tint="@color/ch_text_primary" />
+
+                        <ImageButton
+                            android:id="@+id/btnMediaPlayPause"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="@string/cd_media_play_pause"
+                            android:src="@drawable/ic_play_pause"
+                            app:tint="@color/ch_primary" />
+
+                        <ImageButton
+                            android:id="@+id/btnMediaNext"
+                            android:layout_width="34dp"
+                            android:layout_height="34dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="@string/cd_media_next"
+                            android:src="@drawable/ic_fast_forward"
+                            app:tint="@color/ch_text_primary" />
+                    </LinearLayout>
+
+                    <SeekBar
+                        android:id="@+id/seekMediaProgress"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:visibility="gone" />
+
+                    <!-- Live Volume Slider + Preview Toggle -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_vol_up"
+                            app:tint="@color/ch_text_secondary" />
+
+                        <SeekBar
+                            android:id="@+id/seekVolume"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnTogglePreview"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="34dp"
+                            android:minWidth="0dp"
+                            android:paddingHorizontal="12dp"
+                            android:text="@string/companion_preview_show"
+                            android:textSize="11sp"
+                            app:backgroundTint="@color/ch_primary_container"
+                            app:cornerRadius="17dp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/layoutScreenPreview"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <ImageView
+                            android:id="@+id/ivScreenPreview"
+                            android:layout_width="match_parent"
+                            android:layout_height="180dp"
+                            android:background="@color/ch_bg"
+                            android:importantForAccessibility="no"
+                            android:scaleType="fitCenter" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:gravity="center"
+                            android:text="@string/companion_preview_drm_note"
+                            android:textColor="@color/ch_text_secondary"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
 
             <!-- Quick App Launcher Section -->
             <LinearLayout

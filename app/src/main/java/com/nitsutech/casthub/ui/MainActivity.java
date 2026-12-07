@@ -403,7 +403,8 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
     private void applyCompanionDisconnected() {
         companionReachable = false;
         binding.cardCompanionHub.setVisibility(View.GONE);
-        binding.btnModeMouse.setVisibility(View.GONE);
+        binding.btnModeMouse.setEnabled(false);
+        binding.btnModeMouse.setAlpha(0.45f);
         if (mouseMode) {
             binding.togglePadMode.check(R.id.btnModeDpad);
         }
@@ -412,7 +413,8 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
     private void applyCompanionStatus(TvProfile tv, CompanionClient.CompanionStatus st) {
         companionReachable = true;
         binding.cardCompanionHub.setVisibility(View.VISIBLE);
-        binding.btnModeMouse.setVisibility(st.accessibilityEnabled ? View.VISIBLE : View.GONE);
+        binding.btnModeMouse.setEnabled(st.accessibilityEnabled);
+        binding.btnModeMouse.setAlpha(st.accessibilityEnabled ? 1.0f : 0.45f);
         binding.btnTogglePreview.setVisibility(st.screenPreviewAvailable ? View.VISIBLE : View.GONE);
 
         if (st.volumeMax > 0) {
@@ -793,7 +795,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
             binding.tvActiveSubtitle.setText(R.string.status_no_tv_hint);
             setStatusDotColor(R.color.ch_status_muted);
             binding.btnStatusAction.setVisibility(View.GONE);
-            binding.layoutTelemetryRow.setVisibility(View.GONE);
+            binding.layoutTelemetryRow.setVisibility(View.INVISIBLE);
             return;
         }
 
@@ -845,7 +847,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
                 && (liveStatus.getPoweredOn() != null
                         || liveStatus.hasVolume()
                         || !liveStatus.getCurrentAppPackage().isEmpty());
-        binding.layoutTelemetryRow.setVisibility(showTelemetry ? View.VISIBLE : View.GONE);
+        binding.layoutTelemetryRow.setVisibility(showTelemetry ? View.VISIBLE : View.INVISIBLE);
         if (showTelemetry) {
             if (liveStatus.getPoweredOn() != null) {
                 binding.tvTelemetryPower.setVisibility(View.VISIBLE);
