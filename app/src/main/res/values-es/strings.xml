@@ -125,4 +125,38 @@
     <string name="batch_result_offline">Sin conexión / inalcanzable</string>
     <string name="batch_result_pairing_needed">Requiere re-emparejar</string>
     <string name="batch_result_error">Falló</string>
+
+    <!-- TV Companion Hub -->
+    <string name="cd_tv_tools">Herramientas Companion TV</string>
+    <string name="mode_mouse">Mouse</string>
+    <string name="mouse_hint_title">Cursor Mouse en TV Activo</string>
+    <string name="mouse_hint_subtitle">Arrastrá para mover el puntero • Tocá para clic • Dos dedos para Atrás</string>
+    <string name="companion_preview_show">Ver pantalla TV</string>
+    <string name="companion_preview_hide">Ocultar vista</string>
+    <string name="companion_preview_drm_note">Apps con DRM (Netflix/Disney+) muestran video negro por protección de hardware</string>
+    <string name="companion_now_playing_idle">TV Companion conectado</string>
+    <string name="companion_now_playing_sub">Listo para vista previa, volumen y apps instaladas</string>
+    <string name="cd_media_prev">Anterior</string>
+    <string name="cd_media_play_pause">Reproducir o Pausar</string>
+    <string name="cd_media_next">Siguiente</string>
+    <string name="sheet_companion_title">Centro TV Companion</string>
+    <string name="section_system_info">Diagnóstico del sistema</string>
+    <string name="system_info_format">Android %1$s • Espacio %2$d/%3$d MB libres • RAM %4$d/%5$d MB libres • Encendida %6$dm</string>
+    <string name="section_tv_actions">Enviar a la TV</string>
+    <string name="hint_osd_message">Aviso en esquina (ej. Ya está la comida)</string>
+    <string name="action_send_osd">Mostrar aviso</string>
+    <string name="hint_open_url">Abrir URL o enlace en la TV (https://…)</string>
+    <string name="action_open_url">Abrir en TV</string>
+    <string name="action_tv_home">Inicio TV</string>
+    <string name="msg_osd_sent">Aviso mostrado en la TV</string>
+    <string name="msg_url_opened">Abierto en la TV</string>
+    <string name="section_installed_apps">Todas las apps instaladas</string>
+    <string name="hint_search_apps">Filtrar apps instaladas…</string>
+    <string name="loading_tv_apps">Cargando apps de la TV…</string>
+    <string name="action_pin_shortcut">Fijar en Apps Rápidas</string>
+    <string name="action_force_stop_bg">Detener app</string>
+    <string name="msg_pinned_shortcut">%1$s fijada en Apps Rápidas</string>
+    <string name="msg_stopped_app">Se detuvo %1$s</string>
+    <string name="msg_companion_unavailable">Instalá CastHub TV Companion en esta TV para usar estas funciones</string>
+    <string name="ime_paste_companion">Copiar / Pegar en TV</string>
 </resources>

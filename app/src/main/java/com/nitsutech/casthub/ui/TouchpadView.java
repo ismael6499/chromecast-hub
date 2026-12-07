@@ -12,15 +12,18 @@ import android.view.View;
 import com.nitsutech.casthub.core.proto.RemoteMessages;
 
 /**
- * Touchpad surface converting continuous swipes into DPAD directions, taps into OK, and two-finger taps into Back.
+ * Touchpad surface converting swipes into DPAD directions or virtual TV mouse pointer movement.
  */
 public class TouchpadView extends View {
     public interface Listener {
         void onKey(int keyCode, int direction);
+        default void onPointerMove(float dx, float dy) {}
+        default void onPointerClick() {}
+        default void onPointerScroll(float dy) {}
     }
 
     private static final float SWIPE_STEP_DP = 40f;
-    private static final float TAP_SLOP_DP = 14f;
+    private static final float TAP_SLOP_DP = 12f;
     private static final long LONG_PRESS_MS = 380L;
 
     private final float swipeStepPx;
@@ -28,17 +31,20 @@ public class TouchpadView extends View {
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private Listener listener;
+    private boolean mouseMode;
     private float startX;
     private float startY;
     private float anchorX;
     private float anchorY;
+    private float lastPointerX;
+    private float lastPointerY;
     private boolean movedBeyondSlop;
     private boolean longPressActive;
     private boolean twoFingerTapCandidate;
     private int maxPointerCount;
 
     private final Runnable longPressRunnable = () -> {
-        if (!movedBeyondSlop && maxPointerCount == 1 && listener != null) {
+        if (!mouseMode && !movedBeyondSlop && maxPointerCount == 1 && listener != null) {
             longPressActive = true;
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
             listener.onKey(RemoteMessages.KEYCODE_DPAD_CENTER, RemoteMessages.DIRECTION_START_LONG);
@@ -60,6 +66,10 @@ public class TouchpadView extends View {
         this.listener = listener;
     }
 
+    public void setMouseMode(boolean mouseMode) {
+        this.mouseMode = mouseMode;
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(MotionEvent event) {
@@ -70,11 +80,15 @@ public class TouchpadView extends View {
                 startY = event.getY();
                 anchorX = startX;
                 anchorY = startY;
+                lastPointerX = startX;
+                lastPointerY = startY;
                 movedBeyondSlop = false;
                 longPressActive = false;
                 twoFingerTapCandidate = false;
                 maxPointerCount = 1;
-                handler.postDelayed(longPressRunnable, LONG_PRESS_MS);
+                if (!mouseMode) {
+                    handler.postDelayed(longPressRunnable, LONG_PRESS_MS);
+                }
                 return true;
 
             case MotionEvent.ACTION_POINTER_DOWN:
@@ -94,6 +108,16 @@ public class TouchpadView extends View {
                 if (!movedBeyondSlop && Math.hypot(dxTotal, dyTotal) > tapSlopPx) {
                     movedBeyondSlop = true;
                     handler.removeCallbacks(longPressRunnable);
+                }
+                if (mouseMode) {
+                    float stepDx = event.getX() - lastPointerX;
+                    float stepDy = event.getY() - lastPointerY;
+                    if (Math.hypot(stepDx, stepDy) >= 6f && listener != null) {
+                        listener.onPointerMove(stepDx * 2.2f, stepDy * 2.2f);
+                        lastPointerX = event.getX();
+                        lastPointerY = event.getY();
+                    }
+                    return true;
                 }
                 if (movedBeyondSlop) {
                     float dx = event.getX() - anchorX;
@@ -129,7 +153,12 @@ public class TouchpadView extends View {
                     if (twoFingerTapCandidate && maxPointerCount == 2) {
                         dispatchShort(RemoteMessages.KEYCODE_BACK);
                     } else if (!movedBeyondSlop && maxPointerCount == 1) {
-                        dispatchShort(RemoteMessages.KEYCODE_DPAD_CENTER);
+                        if (mouseMode && listener != null) {
+                            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                            listener.onPointerClick();
+                        } else {
+                            dispatchShort(RemoteMessages.KEYCODE_DPAD_CENTER);
+                        }
                     }
                 }
                 return true;

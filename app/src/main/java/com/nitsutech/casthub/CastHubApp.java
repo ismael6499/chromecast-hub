@@ -2,6 +2,7 @@ package com.nitsutech.casthub;
 
 import android.app.Application;
 
+import com.nitsutech.casthub.companion.CompanionClient;
 import com.nitsutech.casthub.core.crypto.TvCertificateManager;
 import com.nitsutech.casthub.core.model.TvProfile;
 import com.nitsutech.casthub.core.protocol.RemoteSessionPool;
@@ -18,6 +19,7 @@ public class CastHubApp extends Application {
     private TvProfileStore profileStore;
     private RemoteSessionPool sessionPool;
     private NsdDiscoveryManager discoveryManager;
+    private CompanionClient companionClient;
 
     @Override
     public void onCreate() {
@@ -29,6 +31,7 @@ public class CastHubApp extends Application {
         profileStore = new TvProfileStore(dataDir, certificateManager);
         sessionPool = new RemoteSessionPool(certificateManager);
         discoveryManager = new NsdDiscoveryManager(this);
+        companionClient = new CompanionClient();
 
         discoveryManager.addListener(services -> {
             for (NsdDiscoveryManager.DiscoveredTv discovered : services) {
@@ -59,5 +62,9 @@ public class CastHubApp extends Application {
 
     public NsdDiscoveryManager getDiscoveryManager() {
         return discoveryManager;
+    }
+
+    public CompanionClient getCompanionClient() {
+        return companionClient;
     }
 }

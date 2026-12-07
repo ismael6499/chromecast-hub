@@ -125,4 +125,38 @@
     <string name="batch_result_offline">Offline / unreachable</string>
     <string name="batch_result_pairing_needed">Needs re-pairing</string>
     <string name="batch_result_error">Failed</string>
+
+    <!-- TV Companion Hub -->
+    <string name="cd_tv_tools">TV Companion tools</string>
+    <string name="mode_mouse">Mouse</string>
+    <string name="mouse_hint_title">TV Mouse Cursor Active</string>
+    <string name="mouse_hint_subtitle">Drag to move cursor on TV • Tap to click • Two-finger tap for Back</string>
+    <string name="companion_preview_show">Live TV Preview</string>
+    <string name="companion_preview_hide">Hide Preview</string>
+    <string name="companion_preview_drm_note">DRM apps (Netflix/Disney+) show black video due to hardware protection</string>
+    <string name="companion_now_playing_idle">TV Companion connected</string>
+    <string name="companion_now_playing_sub">Ready for preview, volume &amp; installed apps</string>
+    <string name="cd_media_prev">Previous</string>
+    <string name="cd_media_play_pause">Play or Pause</string>
+    <string name="cd_media_next">Next</string>
+    <string name="sheet_companion_title">TV Companion Hub</string>
+    <string name="section_system_info">System Diagnostics</string>
+    <string name="system_info_format">Android %1$s • Storage %2$d/%3$d MB free • RAM %4$d/%5$d MB free • Up %6$dm</string>
+    <string name="section_tv_actions">Send to TV</string>
+    <string name="hint_osd_message">Corner notice text (e.g. Dinner is ready)</string>
+    <string name="action_send_osd">Show Notice</string>
+    <string name="hint_open_url">Open URL or link on TV (https://…)</string>
+    <string name="action_open_url">Open on TV</string>
+    <string name="action_tv_home">TV Home</string>
+    <string name="msg_osd_sent">Notice shown on TV</string>
+    <string name="msg_url_opened">Opened on TV</string>
+    <string name="section_installed_apps">All Installed TV Apps</string>
+    <string name="hint_search_apps">Filter installed apps…</string>
+    <string name="loading_tv_apps">Loading apps from TV…</string>
+    <string name="action_pin_shortcut">Pin to Quick Apps</string>
+    <string name="action_force_stop_bg">Stop App</string>
+    <string name="msg_pinned_shortcut">Pinned %1$s to Quick Apps</string>
+    <string name="msg_stopped_app">Stopped %1$s</string>
+    <string name="msg_companion_unavailable">Install CastHub TV Companion on this TV to unlock these tools</string>
+    <string name="ime_paste_companion">Copy / Paste to TV</string>
 </resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CastHub TV Companion</string>
+    <string name="notif_listener_label">CastHub Media Sync</string>
+    <string name="a11y_service_label">CastHub Control TV</string>
+    <string name="a11y_service_description">Brinda detección de app activa, cursor virtual, avisos OSD e inyección de texto para CastHub.</string>
+    <string name="service_notif_channel">Servicio CastHub TV</string>
+    <string name="service_notif_title">CastHub TV Companion activo</string>
+    <string name="service_notif_text">Escuchando en puerto LAN %1$d</string>
+    <string name="tv_status_subtitle">Servicio Companion activo en %1$s:%2$d</string>
+    <string name="tv_perm_projection">Vista previa de pantalla (PROJECT_MEDIA): %1$s</string>
+    <string name="tv_perm_notif">Lector de reproducción multimedia: %1$s</string>
+    <string name="tv_perm_a11y">Puntero y app activa (Accesibilidad): %1$s</string>
+    <string name="tv_status_granted">Concedido</string>
+    <string name="tv_status_missing">Pendiente</string>
+    <string name="tv_btn_grant_projection">Autorizar vista previa</string>
+</resources>

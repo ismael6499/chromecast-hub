@@ -2,12 +2,17 @@ package com.nitsutech.casthub.ui;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.SeekBar;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
@@ -23,6 +28,7 @@ import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 import com.nitsutech.casthub.CastHubApp;
 import com.nitsutech.casthub.R;
+import com.nitsutech.casthub.companion.CompanionClient;
 import com.nitsutech.casthub.core.model.AppShortcut;
 import com.nitsutech.casthub.core.model.TvConnectionState;
 import com.nitsutech.casthub.core.model.TvLiveStatus;
@@ -36,16 +42,46 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Main Material 3 universal remote controller activity supporting multi-TV instant switching.
+ * Main Material 3 universal remote controller activity supporting multi-TV instant switching and TV Companion.
  */
 public class MainActivity extends AppCompatActivity implements RemoteSession.Listener {
+    private static final long COMPANION_POLL_MS = 2500L;
+    private static final long PREVIEW_POLL_MS = 450L;
+
     private final ExecutorService commandExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService companionExecutor = Executors.newFixedThreadPool(2);
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private ActivityMainBinding binding;
     private CastHubApp app;
     private AppShortcutAdapter shortcutAdapter;
     private String activeTvId;
     private boolean touchpadMode;
+    private boolean mouseMode;
+    private boolean previewExpanded;
+    private boolean companionReachable;
+    private boolean companionActivityActive;
+    private boolean userDraggingVolume;
+    private boolean userDraggingMedia;
+    private String lastArtKey = "";
+
+    private final Runnable companionStatusPoller = new Runnable() {
+        @Override
+        public void run() {
+            if (!companionActivityActive) return;
+            pollCompanionStatus();
+            mainHandler.postDelayed(this, COMPANION_POLL_MS);
+        }
+    };
+
+    private final Runnable previewPoller = new Runnable() {
+        @Override
+        public void run() {
+            if (!companionActivityActive || !previewExpanded) return;
+            pollScreenPreview();
+            mainHandler.postDelayed(this, PREVIEW_POLL_MS);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -57,6 +93,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
         app.getSessionPool().setListener(this);
 
         setupTopActions();
+        setupCompanionCard();
         setupPadModeToggle();
         setupDpadAndButtons();
         setupShortcuts();
@@ -68,6 +105,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
     @Override
     protected void onStart() {
         super.onStart();
+        companionActivityActive = true;
         app.getDiscoveryManager().startDiscovery();
         TvProfile active = app.getProfileStore().getTvById(activeTvId);
         if (active != null) {
@@ -75,10 +113,19 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
             updateStatusUi(active, app.getSessionPool().getState(active.getId()),
                     app.getSessionPool().getLiveStatus(active.getId()));
         }
+        mainHandler.removeCallbacks(companionStatusPoller);
+        mainHandler.post(companionStatusPoller);
+        if (previewExpanded) {
+            mainHandler.removeCallbacks(previewPoller);
+            mainHandler.post(previewPoller);
+        }
     }
 
     @Override
     protected void onStop() {
+        companionActivityActive = false;
+        mainHandler.removeCallbacks(companionStatusPoller);
+        mainHandler.removeCallbacks(previewPoller);
         super.onStop();
         app.getDiscoveryManager().stopDiscovery();
     }
@@ -87,6 +134,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
     protected void onDestroy() {
         app.getSessionPool().setListener(null);
         commandExecutor.shutdown();
+        companionExecutor.shutdownNow();
         super.onDestroy();
     }
 
@@ -96,8 +144,81 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
             BatchActionsBottomSheet sheet = new BatchActionsBottomSheet();
             sheet.show(getSupportFragmentManager(), "batch_actions");
         });
+        binding.btnTvTools.setOnClickListener(v -> {
+            TvProfile active = app.getProfileStore().getTvById(activeTvId);
+            if (active == null) {
+                openTvsManager();
+                return;
+            }
+            if (!companionReachable) {
+                Toast.makeText(this, R.string.msg_companion_unavailable, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            TvCompanionToolsBottomSheet sheet = TvCompanionToolsBottomSheet.newInstance(active.getHost());
+            sheet.setListener(() -> shortcutAdapter.submitList(app.getProfileStore().getShortcuts()));
+            sheet.show(getSupportFragmentManager(), "companion_tools");
+        });
         binding.btnKeyboard.setOnClickListener(v -> openImeInputDialog());
         binding.btnAddShortcut.setOnClickListener(v -> openShortcutEditor(null));
+    }
+
+    private void setupCompanionCard() {
+        binding.btnMediaPrev.setOnClickListener(v -> sendCompanionMedia("previous", 0L));
+        binding.btnMediaPlayPause.setOnClickListener(v -> sendCompanionMedia("playPause", 0L));
+        binding.btnMediaNext.setOnClickListener(v -> sendCompanionMedia("next", 0L));
+
+        binding.btnTogglePreview.setOnClickListener(v -> {
+            previewExpanded = !previewExpanded;
+            binding.layoutScreenPreview.setVisibility(previewExpanded ? View.VISIBLE : View.GONE);
+            binding.btnTogglePreview.setText(previewExpanded
+                    ? R.string.companion_preview_hide
+                    : R.string.companion_preview_show);
+            mainHandler.removeCallbacks(previewPoller);
+            if (previewExpanded) {
+                mainHandler.post(previewPoller);
+            }
+        });
+
+        binding.seekVolume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                TvProfile active = app.getProfileStore().getTvById(activeTvId);
+                if (active == null) return;
+                companionExecutor.execute(() -> {
+                    try {
+                        app.getCompanionClient().setVolume(active.getHost(), progress, false);
+                    } catch (Exception ignored) {
+                    }
+                });
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+                userDraggingVolume = true;
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                userDraggingVolume = false;
+            }
+        });
+
+        binding.seekMediaProgress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {}
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+                userDraggingMedia = true;
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                userDraggingMedia = false;
+                sendCompanionMedia("seek", seekBar.getProgress());
+            }
+        });
     }
 
     private void setupPadModeToggle() {
@@ -105,12 +226,62 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
             if (!isChecked) {
                 return;
             }
-            touchpadMode = (checkedId == R.id.btnModeTouchpad);
+            boolean wasMouse = mouseMode;
+            mouseMode = (checkedId == R.id.btnModeMouse);
+            touchpadMode = (checkedId == R.id.btnModeTouchpad) || mouseMode;
             binding.containerDpad.setVisibility(touchpadMode ? View.GONE : View.VISIBLE);
             binding.containerTouchpad.setVisibility(touchpadMode ? View.VISIBLE : View.GONE);
+            binding.touchpadView.setMouseMode(mouseMode);
+            binding.tvTouchpadTitle.setText(mouseMode
+                    ? R.string.mouse_hint_title
+                    : R.string.touchpad_hint_title);
+            binding.tvTouchpadSubtitle.setText(mouseMode
+                    ? R.string.mouse_hint_subtitle
+                    : R.string.touchpad_hint_subtitle);
+
+            if (wasMouse && !mouseMode) {
+                TvProfile active = app.getProfileStore().getTvById(activeTvId);
+                if (active != null) {
+                    companionExecutor.execute(() -> {
+                        try {
+                            app.getCompanionClient().hidePointer(active.getHost());
+                        } catch (Exception ignored) {
+                        }
+                    });
+                }
+            }
         });
 
-        binding.touchpadView.setListener(this::dispatchKey);
+        binding.touchpadView.setListener(new TouchpadView.Listener() {
+            @Override
+            public void onKey(int keyCode, int direction) {
+                dispatchKey(keyCode, direction);
+            }
+
+            @Override
+            public void onPointerMove(float dx, float dy) {
+                TvProfile active = app.getProfileStore().getTvById(activeTvId);
+                if (active == null) return;
+                companionExecutor.execute(() -> {
+                    try {
+                        app.getCompanionClient().movePointer(active.getHost(), dx, dy);
+                    } catch (Exception ignored) {
+                    }
+                });
+            }
+
+            @Override
+            public void onPointerClick() {
+                TvProfile active = app.getProfileStore().getTvById(activeTvId);
+                if (active == null) return;
+                companionExecutor.execute(() -> {
+                    try {
+                        app.getCompanionClient().clickPointer(active.getHost());
+                    } catch (Exception ignored) {
+                    }
+                });
+            }
+        });
     }
 
     private void setupDpadAndButtons() {
@@ -162,12 +333,163 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (previewExpanded) {
+                    binding.btnTogglePreview.performClick();
+                    return;
+                }
                 if (touchpadMode) {
                     binding.togglePadMode.check(R.id.btnModeDpad);
                     return;
                 }
                 setEnabled(false);
                 getOnBackPressedDispatcher().onBackPressed();
+            }
+        });
+    }
+
+    private void pollCompanionStatus() {
+        TvProfile active = app.getProfileStore().getTvById(activeTvId);
+        if (active == null) {
+            applyCompanionDisconnected();
+            return;
+        }
+        String targetHost = active.getHost();
+        companionExecutor.execute(() -> {
+            try {
+                CompanionClient.CompanionStatus status = app.getCompanionClient().fetchStatus(targetHost);
+                mainHandler.post(() -> {
+                    if (!companionActivityActive) return;
+                    TvProfile current = app.getProfileStore().getTvById(activeTvId);
+                    if (current != null && targetHost.equals(current.getHost())) {
+                        applyCompanionStatus(current, status);
+                    }
+                });
+            } catch (Exception e) {
+                mainHandler.post(() -> {
+                    if (!companionActivityActive) return;
+                    TvProfile current = app.getProfileStore().getTvById(activeTvId);
+                    if (current != null && targetHost.equals(current.getHost())) {
+                        applyCompanionDisconnected();
+                    }
+                });
+            }
+        });
+    }
+
+    private void pollScreenPreview() {
+        TvProfile active = app.getProfileStore().getTvById(activeTvId);
+        if (active == null) return;
+        String targetHost = active.getHost();
+        companionExecutor.execute(() -> {
+            try {
+                byte[] jpeg = app.getCompanionClient().fetchScreenJpeg(targetHost);
+                Bitmap bmp = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
+                if (bmp != null) {
+                    mainHandler.post(() -> {
+                        if (companionActivityActive && previewExpanded) {
+                            binding.ivScreenPreview.setImageBitmap(bmp);
+                        }
+                    });
+                }
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    private void applyCompanionDisconnected() {
+        companionReachable = false;
+        binding.cardCompanionHub.setVisibility(View.GONE);
+        binding.btnModeMouse.setVisibility(View.GONE);
+        if (mouseMode) {
+            binding.togglePadMode.check(R.id.btnModeDpad);
+        }
+    }
+
+    private void applyCompanionStatus(TvProfile tv, CompanionClient.CompanionStatus st) {
+        companionReachable = true;
+        binding.cardCompanionHub.setVisibility(View.VISIBLE);
+        binding.btnModeMouse.setVisibility(st.accessibilityEnabled ? View.VISIBLE : View.GONE);
+        binding.btnTogglePreview.setVisibility(st.screenPreviewAvailable ? View.VISIBLE : View.GONE);
+
+        if (st.volumeMax > 0) {
+            binding.seekVolume.setMax(st.volumeMax);
+            if (!userDraggingVolume) {
+                binding.seekVolume.setProgress(st.volumeLevel);
+            }
+        }
+
+        CompanionClient.MediaInfo media = st.media;
+        boolean hasMedia = media != null && media.title != null && !media.title.isEmpty();
+        if (hasMedia) {
+            binding.tvMediaTitle.setText(media.title);
+            String sub = !media.subtitle.isEmpty() ? media.subtitle : media.appLabel;
+            if (!media.state.isEmpty() && !"NONE".equals(media.state)) {
+                sub = (sub.isEmpty() ? "" : sub + " • ") + media.state;
+            }
+            binding.tvMediaSubtitle.setText(sub);
+            if (media.durationMs > 0) {
+                binding.seekMediaProgress.setVisibility(View.VISIBLE);
+                binding.seekMediaProgress.setMax((int) media.durationMs);
+                if (!userDraggingMedia) {
+                    binding.seekMediaProgress.setProgress((int) Math.min(media.positionMs, media.durationMs));
+                }
+            } else {
+                binding.seekMediaProgress.setVisibility(View.GONE);
+            }
+            String artKey = media.packageName + "|" + media.title;
+            if (media.hasArtwork && !artKey.equals(lastArtKey)) {
+                lastArtKey = artKey;
+                loadArtwork(tv.getHost());
+            } else if (!media.hasArtwork) {
+                binding.ivMediaArt.setImageResource(R.drawable.ic_tv);
+            }
+        } else {
+            lastArtKey = "";
+            binding.seekMediaProgress.setVisibility(View.GONE);
+            binding.ivMediaArt.setImageResource(R.drawable.ic_tv);
+            if (st.foregroundLabel != null && !st.foregroundLabel.isEmpty()) {
+                binding.tvMediaTitle.setText(st.foregroundLabel);
+            } else {
+                binding.tvMediaTitle.setText(R.string.companion_now_playing_idle);
+            }
+            binding.tvMediaSubtitle.setText(R.string.companion_now_playing_sub);
+        }
+
+        if (st.foregroundPackage != null && !st.foregroundPackage.isEmpty()) {
+            binding.layoutTelemetryRow.setVisibility(View.VISIBLE);
+            binding.tvTelemetryApp.setVisibility(View.VISIBLE);
+            binding.tvTelemetryApp.setText(getString(
+                    R.string.telemetry_app_prefix,
+                    st.foregroundLabel != null && !st.foregroundLabel.isEmpty()
+                            ? st.foregroundLabel
+                            : friendlyAppName(st.foregroundPackage)));
+        }
+    }
+
+    private void loadArtwork(String host) {
+        companionExecutor.execute(() -> {
+            try {
+                byte[] jpeg = app.getCompanionClient().fetchArtworkJpeg(host);
+                Bitmap bmp = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
+                if (bmp != null) {
+                    mainHandler.post(() -> {
+                        if (companionActivityActive) {
+                            binding.ivMediaArt.setImageBitmap(bmp);
+                        }
+                    });
+                }
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    private void sendCompanionMedia(String action, long posMs) {
+        TvProfile active = app.getProfileStore().getTvById(activeTvId);
+        if (active == null) return;
+        companionExecutor.execute(() -> {
+            try {
+                app.getCompanionClient().sendMediaControl(active.getHost(), action, posMs);
+            } catch (Exception ignored) {
             }
         });
     }
@@ -221,12 +543,14 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
 
         if (active == null) {
             updateStatusUi(null, TvConnectionState.DISCONNECTED, TvLiveStatus.empty());
+            applyCompanionDisconnected();
         } else {
             if (autoConnect) {
                 app.getSessionPool().connectActiveTv(active);
             }
             updateStatusUi(active, app.getSessionPool().getState(active.getId()),
                     app.getSessionPool().getLiveStatus(active.getId()));
+            pollCompanionStatus();
         }
     }
 
@@ -239,11 +563,14 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
             return;
         }
         activeTvId = tvId;
+        lastArtKey = "";
         app.getProfileStore().setLastActiveTvId(tvId);
         app.getSessionPool().connectActiveTv(target);
         refreshTvChipStrokes();
         updateStatusUi(target, app.getSessionPool().getState(tvId),
                 app.getSessionPool().getLiveStatus(tvId));
+        applyCompanionDisconnected();
+        pollCompanionStatus();
     }
 
     private void refreshTvChipStrokes() {
@@ -280,6 +607,19 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
             openTvsManager();
             return;
         }
+        String link = shortcut.getAppLink();
+        if (companionReachable && link != null && link.startsWith("market://launch?id=")) {
+            String pkg = link.substring("market://launch?id=".length());
+            Toast.makeText(this, getString(R.string.msg_launched_app, shortcut.getLabel()),
+                    Toast.LENGTH_SHORT).show();
+            companionExecutor.execute(() -> {
+                try {
+                    app.getCompanionClient().launchApp(active.getHost(), pkg);
+                } catch (Exception ignored) {
+                }
+            });
+            return;
+        }
         RemoteSession session = app.getSessionPool().getOrCreateSession(active);
         if (!session.isConnected()) {
             session.connectAsync();
@@ -288,7 +628,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
         }
         Toast.makeText(this, getString(R.string.msg_launched_app, shortcut.getLabel()),
                 Toast.LENGTH_SHORT).show();
-        commandExecutor.execute(() -> session.launchApp(shortcut.getAppLink()));
+        commandExecutor.execute(() -> session.launchApp(link));
     }
 
     private void openTvsManager() {
@@ -338,16 +678,25 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
                     return;
                 }
                 RemoteSession session = app.getSessionPool().getOrCreateSession(active);
-                if (!session.isConnected()) {
+                if (companionReachable) {
+                    companionExecutor.execute(() -> {
+                        try {
+                            app.getCompanionClient().injectText(active.getHost(), text);
+                        } catch (Exception ignored) {
+                        }
+                    });
+                }
+                if (session.isConnected()) {
+                    commandExecutor.execute(() -> {
+                        session.sendText(text);
+                        if (pressEnter) {
+                            session.sendShortKey(RemoteMessages.KEYCODE_DPAD_CENTER);
+                        }
+                    });
+                } else if (!companionReachable) {
                     Toast.makeText(this, R.string.msg_not_connected, Toast.LENGTH_SHORT).show();
                     return;
                 }
-                commandExecutor.execute(() -> {
-                    session.sendText(text);
-                    if (pressEnter) {
-                        session.sendShortKey(RemoteMessages.KEYCODE_DPAD_CENTER);
-                    }
-                });
                 Toast.makeText(this, R.string.ime_sent_feedback, Toast.LENGTH_SHORT).show();
                 dialog.dismiss();
             };
