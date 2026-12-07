@@ -1,12 +1,13 @@
 # CastHub
 
-Fast, lightweight multi-Chromecast & Android TV universal remote controller written in **100% Java** using the native **Android TV Remote v2** protocol (`_androidtvremote2._tcp`) with isolated persistent per-TV TLS pairing certificates, plus an optional **CastHub TV Companion** (`:tv-companion`) app for live screen preview, universal Now Playing media sync, full installed apps launcher, virtual mouse pointer, OSD notices, and TV diagnostics.
+Fast, lightweight multi-Chromecast & Android TV universal remote controller written in **100% Java** using the native **Android TV Remote v2** protocol (`_androidtvremote2._tcp`) with isolated persistent per-TV TLS pairing certificates, an optional **CastHub TV Companion** (`:tv-companion`) service, and a **Wear OS** (`:wear`) wrist controller configurable visually from the phone.
 
 ## Architecture
 
-- `:remote-core` — Pure Java 17 library (`ProtoWriter`/`ProtoReader`, `PoloMessages`, `RemoteMessages`, `TvCertificateManager`, `PairingClient`, `RemoteSession`, `RemoteSessionPool`, `TvProfileStore`) with JUnit 4 unit tests.
-- `:app` — Mobile controller (`com.nitsutech.casthub`, v1.1.0) using Material Components 3, ViewBinding, `NsdManager`, `OnBackPressedDispatcher`, and `CompanionClient`.
+- `:remote-core` — Pure Java 17 library (`ProtoWriter`/`ProtoReader`, `PoloMessages`, `RemoteMessages`, `TvCertificateManager`, `PairingClient`, `RemoteSession`, `RemoteSessionPool`, `TvProfileStore`, `WearLayoutConfig`, `WearSyncPayload`) with JUnit 4 unit tests.
+- `:app` — Mobile controller (`com.nitsutech.casthub`, v1.2.0) using Material Components 3, ViewBinding, `NsdManager`, `OnBackPressedDispatcher`, `CompanionClient`, and the visual **Galaxy Watch Layout Editor** (`WearConfiguratorActivity`) + Bluetooth DataLayer bridge (`PhoneWearListenerService`).
 - `:tv-companion` — Android TV companion (`com.nitsutech.casthub.tv`, v1.0.0) hosting an embedded LAN HTTP API on port `8787`, `_casthub-companion._tcp.` mDNS beacon, `MediaProjection` on-demand preview, `NotificationListenerService` media session sync, and `AccessibilityService` pointer/OSD/text injection.
+- `:wear` — Wear OS wrist remote (`com.nitsutech.casthub`, v1.0.0) in 100% Java with hybrid DataLayer bridge + direct Wi-Fi fallback, rotary bezel TV volume control, voice-to-TV dictation, watch keyboard input, Now Playing, and live synced layout pages/buttons.
 
 ## Features
 
@@ -15,19 +16,16 @@ Fast, lightweight multi-Chromecast & Android TV universal remote controller writ
 - **Full Material 3 Remote**: Classic D-Pad (hold-to-repeat), Touchpad swipe mode, Virtual TV Mouse Cursor mode, navigation/transport/volume/power controls, and mobile Keyboard (IME + Companion clipboard/setText).
 - **Global Batch Actions**: Concurrent *Pause All TVs*, *Mute All TVs*, and *Power Off All TVs* with per-TV result reporting.
 - **TV Companion Hub**: Live 2 FPS TV screen preview (non-DRM content), universal Now Playing artwork + seekbar, live volume slider, full installed TV apps list, corner OSD notices, URL launcher, and storage/RAM diagnostics.
-- **Bilingual UI**: Full English (`values/strings.xml`) and Spanish (`values-es/strings.xml`) localization.
+- **Wear OS + Visual Watch Configurator**: Live circular watch preview on the phone with drag-and-drop page/button reordering, corner slot customization, rotary bezel volume, voice-to-TV dictation, and watch keyboard input.
+- **Bilingual UI**: Full English (`values/strings.xml`) and Spanish (`values-es/strings.xml`) localization across all modules.
 
 ## Build & Test
 
 ```bash
 node scripts/audit-i18n.js
 node scripts/test-ui-audit.js
-./gradlew test :app:assembleDebug :tv-companion:assembleDebug
+./gradlew test :app:assembleDebug :tv-companion:assembleDebug :wear:assembleDebug
 ```
-
-## Roadmap
-
-- **Wear OS Companion (`:wear`)**: Wrist remote controls, voice-to-TV dictation, watch keyboard input, and quick media/volume controls.
 
 ## License
 

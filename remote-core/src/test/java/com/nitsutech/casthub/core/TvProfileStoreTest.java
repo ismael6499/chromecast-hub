@@ -3,6 +3,7 @@ package com.nitsutech.casthub.core;
 import com.nitsutech.casthub.core.crypto.TvCertificateManager;
 import com.nitsutech.casthub.core.model.AppShortcut;
 import com.nitsutech.casthub.core.model.TvProfile;
+import com.nitsutech.casthub.core.model.WearLayoutConfig;
 import com.nitsutech.casthub.core.storage.TvProfileStore;
 
 import org.junit.Rule;
@@ -57,5 +58,16 @@ public class TvProfileStoreTest {
         AppShortcut custom = reopened.upsertShortcut(
                 new AppShortcut(null, "Plex", "plex://", "custom", true));
         assertTrue(reopened.getShortcuts().stream().anyMatch(s -> s.getId().equals(custom.getId())));
+
+        // Wear layout config persistence & top-4 corner buttons
+        WearLayoutConfig wearCfg = reopened.getWearLayoutConfig();
+        wearCfg.setPrimaryPadMode(WearLayoutConfig.PAD_TOUCHPAD);
+        wearCfg.setRotaryVolumeEnabled(false);
+        reopened.saveWearLayoutConfig(wearCfg);
+
+        TvProfileStore reopened2 = new TvProfileStore(dataDir, certManager);
+        assertEquals(WearLayoutConfig.PAD_TOUCHPAD, reopened2.getWearLayoutConfig().getPrimaryPadMode());
+        assertFalse(reopened2.getWearLayoutConfig().isRotaryVolumeEnabled());
+        assertEquals(4, reopened2.getWearLayoutConfig().getCornerButtons().size());
     }
 }

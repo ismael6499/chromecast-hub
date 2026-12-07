@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CastHub</string>
+    <string name="dpad_ok">OK</string>
+    <string name="touchpad_label">Deslizar / Tocar</string>
+    <string name="tv_none_synced">Abrí CastHub en el celular para sincronizar tus TVs</string>
+    <string name="btn_sync_phone">Sincronizar</string>
+    <string name="page_now_playing">Reproduciendo</string>
+    <string name="page_quick_actions">Acciones</string>
+    <string name="page_tvs">Cambiar TV</string>
+    <string name="media_idle">Listo en %1$s</string>
+    <string name="vol_up_toast">Vol +</string>
+    <string name="vol_down_toast">Vol -</string>
+    <string name="voice_prompt">Hablá para buscar en la TV…</string>
+    <string name="voice_unavailable">Dictado por voz no disponible en el reloj</string>
+    <string name="kbd_dialog_title">Escribir a la TV</string>
+    <string name="kbd_hint">Escribí texto…</string>
+    <string name="kbd_send">Enviar</string>
+    <string name="kbd_cancel">Cancelar</string>
+    <string name="action_back">Atrás</string>
+    <string name="action_home">Inicio</string>
+    <string name="action_voice">Voz a TV</string>
+    <string name="action_play_pause">Play / Pausa</string>
+    <string name="action_keyboard">Teclado</string>
+    <string name="action_mute">Silencio</string>
+    <string name="action_power">Encendido</string>
+    <string name="action_search">Buscar</string>
+    <string name="action_vol_down">Vol -</string>
+    <string name="action_vol_up">Vol +</string>
+    <string name="action_pause_all">Pausar todas las TVs</string>
+    <string name="action_toggle_touchpad">Alternar Cruceta / Panel</string>
+    <string name="msg_sent_to_tv">Enviado: %1$s</string>
+    <string name="msg_tv_selected">TV activa: %1$s</string>
+    <string name="cd_up">Arriba</string>
+    <string name="cd_down">Abajo</string>
+    <string name="cd_left">Izquierda</string>
+    <string name="cd_right">Derecha</string>
+    <string name="cd_prev">Anterior</string>
+    <string name="cd_play_pause">Reproducir o pausar</string>
+    <string name="cd_next">Siguiente</string>
+    <string name="cd_corner_action">Acción rápida</string>
+</resources>

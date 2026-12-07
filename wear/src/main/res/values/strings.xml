@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CastHub</string>
+    <string name="dpad_ok">OK</string>
+    <string name="touchpad_label">Swipe / Tap</string>
+    <string name="tv_none_synced">Open CastHub on phone to sync TVs</string>
+    <string name="btn_sync_phone">Sync</string>
+    <string name="page_now_playing">Now Playing</string>
+    <string name="page_quick_actions">Quick Actions</string>
+    <string name="page_tvs">Switch TV</string>
+    <string name="media_idle">Ready on %1$s</string>
+    <string name="vol_up_toast">Vol +</string>
+    <string name="vol_down_toast">Vol -</string>
+    <string name="voice_prompt">Speak to search on TV…</string>
+    <string name="voice_unavailable">Voice input unavailable on watch</string>
+    <string name="kbd_dialog_title">Type to TV</string>
+    <string name="kbd_hint">Enter text…</string>
+    <string name="kbd_send">Send</string>
+    <string name="kbd_cancel">Cancel</string>
+    <string name="action_back">Back</string>
+    <string name="action_home">Home</string>
+    <string name="action_voice">Voice to TV</string>
+    <string name="action_play_pause">Play / Pause</string>
+    <string name="action_keyboard">Keyboard</string>
+    <string name="action_mute">Mute</string>
+    <string name="action_power">Power</string>
+    <string name="action_search">Search</string>
+    <string name="action_vol_down">Vol -</string>
+    <string name="action_vol_up">Vol +</string>
+    <string name="action_pause_all">Pause All TVs</string>
+    <string name="action_toggle_touchpad">Switch D-Pad / Touchpad</string>
+    <string name="msg_sent_to_tv">Sent: %1$s</string>
+    <string name="msg_tv_selected">Active TV: %1$s</string>
+    <string name="cd_up">Up</string>
+    <string name="cd_down">Down</string>
+    <string name="cd_left">Left</string>
+    <string name="cd_right">Right</string>
+    <string name="cd_prev">Previous</string>
+    <string name="cd_play_pause">Play or pause</string>
+    <string name="cd_next">Next</string>
+    <string name="cd_corner_action">Quick action</string>
+</resources>

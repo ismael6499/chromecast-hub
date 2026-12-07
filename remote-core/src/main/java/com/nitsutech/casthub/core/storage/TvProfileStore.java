@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.nitsutech.casthub.core.crypto.TvCertificateManager;
 import com.nitsutech.casthub.core.model.AppShortcut;
 import com.nitsutech.casthub.core.model.TvProfile;
+import com.nitsutech.casthub.core.model.WearLayoutConfig;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -33,6 +34,7 @@ public final class TvProfileStore {
         String lastActiveTvId;
         List<TvProfile> savedTvs = new ArrayList<>();
         List<AppShortcut> shortcuts = new ArrayList<>();
+        WearLayoutConfig wearLayoutConfig = WearLayoutConfig.createDefault();
     }
 
     public TvProfileStore(File dataDir, TvCertificateManager certManager) {
@@ -213,6 +215,26 @@ public final class TvProfileStore {
             }
         }
         return false;
+    }
+
+    public synchronized WearLayoutConfig getWearLayoutConfig() {
+        if (data.wearLayoutConfig == null) {
+            data.wearLayoutConfig = WearLayoutConfig.createDefault();
+        }
+        return data.wearLayoutConfig;
+    }
+
+    public synchronized void saveWearLayoutConfig(WearLayoutConfig config) {
+        if (config == null) return;
+        config.setUpdatedAtMs(System.currentTimeMillis());
+        data.wearLayoutConfig = config;
+        persist();
+    }
+
+    public synchronized void replaceAllSyncedTvs(String activeTvId, List<TvProfile> profiles) {
+        data.savedTvs = profiles != null ? new ArrayList<>(profiles) : new ArrayList<>();
+        data.lastActiveTvId = activeTvId;
+        persist();
     }
 
     private StateData loadFromDisk() {

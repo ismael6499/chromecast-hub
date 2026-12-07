@@ -1,6 +1,7 @@
 package com.nitsutech.casthub.ui;
 
 import android.content.Context;
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -36,6 +37,7 @@ import com.nitsutech.casthub.core.model.TvProfile;
 import com.nitsutech.casthub.core.proto.RemoteMessages;
 import com.nitsutech.casthub.core.protocol.RemoteSession;
 import com.nitsutech.casthub.databinding.ActivityMainBinding;
+import com.nitsutech.casthub.wear.WearDataSyncManager;
 
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -140,6 +142,8 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
 
     private void setupTopActions() {
         binding.btnManageTvs.setOnClickListener(v -> openTvsManager());
+        binding.btnWearSettings.setOnClickListener(v ->
+                startActivity(new Intent(this, WearConfiguratorActivity.class)));
         binding.btnBatchActions.setOnClickListener(v -> {
             BatchActionsBottomSheet sheet = new BatchActionsBottomSheet();
             sheet.show(getSupportFragmentManager(), "batch_actions");
@@ -552,6 +556,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
                     app.getSessionPool().getLiveStatus(active.getId()));
             pollCompanionStatus();
         }
+        WearDataSyncManager.syncToWatch(this, app.getProfileStore(), app.getCertificateManager(), null);
     }
 
     private void switchToTv(String tvId) {
@@ -571,6 +576,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
                 app.getSessionPool().getLiveStatus(tvId));
         applyCompanionDisconnected();
         pollCompanionStatus();
+        WearDataSyncManager.syncToWatch(this, app.getProfileStore(), app.getCertificateManager(), null);
     }
 
     private void refreshTvChipStrokes() {

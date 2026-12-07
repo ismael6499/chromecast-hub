@@ -159,4 +159,33 @@
     <string name="msg_stopped_app">Stopped %1$s</string>
     <string name="msg_companion_unavailable">Install CastHub TV Companion on this TV to unlock these tools</string>
     <string name="ime_paste_companion">Copy / Paste to TV</string>
+
+    <!-- Wear Configurator & Sync -->
+    <string name="cd_wear_settings">Watch layout &amp; settings</string>
+    <string name="wear_config_title">Galaxy Watch Layout</string>
+    <string name="wear_config_subtitle">Customize your watch screens and quick buttons visually</string>
+    <string name="wear_preview_tab_remote">Remote</string>
+    <string name="wear_preview_tab_media">Now Playing</string>
+    <string name="wear_preview_tab_actions">Actions</string>
+    <string name="wear_preview_tab_tvs">TVs</string>
+    <string name="wear_preview_bezel_hint">Bezel: Vol - / +</string>
+    <string name="wear_preview_media_sample">YouTube • Live Preview</string>
+    <string name="wear_section_pad_mode">Default Watch Control Mode</string>
+    <string name="wear_toggle_rotary_volume">Rotary Bezel Controls TV Volume</string>
+    <string name="wear_section_pages">Watch Pages Order &amp; Visibility</string>
+    <string name="wear_section_buttons">Watch Buttons (Top 4 appear around D-Pad)</string>
+    <string name="wear_corner_badge">Corner %1$d</string>
+    <string name="wear_page_remote">Remote Pad</string>
+    <string name="wear_page_now_playing">Now Playing &amp; Volume</string>
+    <string name="wear_page_quick_actions">Quick Actions &amp; Voice</string>
+    <string name="wear_page_tv_switcher">TV Switcher</string>
+    <string name="wear_action_voice">Voice to TV</string>
+    <string name="wear_action_keyboard">Watch Keyboard</string>
+    <string name="wear_btn_sync_now">Sync to Watch Now</string>
+    <string name="wear_btn_reset">Reset Default</string>
+    <string name="wear_sync_success">Synced layout &amp; %1$d TVs to Watch</string>
+    <string name="wear_sync_no_watch">Saved locally (watch will sync when connected)</string>
+    <string name="cd_move_up">Move up</string>
+    <string name="cd_move_down">Move down</string>
+    <string name="cd_drag_reorder">Drag to reorder</string>
 </resources>

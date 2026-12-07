@@ -63,6 +63,36 @@ public final class TvCertificateManager {
         return f.exists() && f.delete();
     }
 
+    public byte[] readCertBytes(String certFileName) throws IOException {
+        File file = getCertFile(certFileName);
+        if (!file.exists()) {
+            return null;
+        }
+        try (FileInputStream fis = new FileInputStream(file)) {
+            byte[] buf = new byte[(int) file.length()];
+            int offset = 0;
+            while (offset < buf.length) {
+                int n = fis.read(buf, offset, buf.length - offset);
+                if (n < 0) break;
+                offset += n;
+            }
+            return buf;
+        }
+    }
+
+    public void writeCertBytes(String certFileName, byte[] bytes) throws IOException {
+        if (certFileName == null || bytes == null) return;
+        File outFile = getCertFile(certFileName);
+        File parent = outFile.getParentFile();
+        if (parent != null && !parent.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            parent.mkdirs();
+        }
+        try (FileOutputStream fos = new FileOutputStream(outFile)) {
+            fos.write(bytes);
+        }
+    }
+
     public static String certFileNameForTv(String tvId) {
         return "tv_" + tvId + ".p12";
     }

@@ -17,3 +17,4 @@ rootProject.name = "CastHub"
 include(":remote-core")
 include(":app")
 include(":tv-companion")
+include(":wear")
