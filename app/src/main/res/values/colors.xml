@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ch_bg">#0D1016</color>
+    <color name="ch_surface">#161B24</color>
+    <color name="ch_surface_elevated">#1F2633</color>
+    <color name="ch_surface_pressed">#2B3445</color>
+    <color name="ch_outline">#2E3748</color>
+
+    <color name="ch_primary">#56CCF2</color>
+    <color name="ch_on_primary">#041E2B</color>
+    <color name="ch_primary_container">#133B4F</color>
+    <color name="ch_on_primary_container">#C6EEFF</color>
+
+    <color name="ch_secondary">#8FA8FF</color>
+    <color name="ch_text_primary">#F3F6FA</color>
+    <color name="ch_text_secondary">#9AA6B8</color>
+
+    <color name="ch_status_connected">#34D399</color>
+    <color name="ch_status_connecting">#FBBF24</color>
+    <color name="ch_status_offline">#F87171</color>
+    <color name="ch_status_muted">#64748B</color>
+
+    <color name="ch_danger">#EF4444</color>
+</resources>

@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CastHub</string>
+
+    <!-- Top bar & TV switcher -->
+    <string name="action_batch_actions">All TVs</string>
+    <string name="action_manage_tvs">Manage TVs</string>
+    <string name="cd_manage_tvs">Manage TVs</string>
+    <string name="cd_batch_actions">Global TV actions</string>
+    <string name="chip_add_tv">+ Add TV</string>
+
+    <!-- Status card -->
+    <string name="status_no_tv_selected">No TV paired yet</string>
+    <string name="status_no_tv_hint">Tap + Add TV to discover or enter your Chromecast IP</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_pairing_needed">Pairing needed</string>
+    <string name="status_offline">Offline</string>
+    <string name="status_disconnected">Disconnected</string>
+    <string name="action_reconnect">Reconnect</string>
+    <string name="action_repair">Re-pair</string>
+
+    <!-- Live telemetry pills -->
+    <string name="telemetry_power_on">TV On</string>
+    <string name="telemetry_power_standby">Standby</string>
+    <string name="telemetry_vol_level">Vol %1$d%%</string>
+    <string name="telemetry_vol_muted">Muted</string>
+    <string name="telemetry_app_prefix">App: %1$s</string>
+
+    <!-- Mode & Keyboard -->
+    <string name="mode_dpad">D-Pad</string>
+    <string name="mode_touchpad">Touchpad</string>
+    <string name="action_keyboard">Keyboard</string>
+    <string name="touchpad_hint_title">Touchpad Active</string>
+    <string name="touchpad_hint_subtitle">Swipe to navigate • Tap to select • Two-finger tap for Back</string>
+
+    <!-- D-Pad & Remote buttons -->
+    <string name="dpad_ok">OK</string>
+    <string name="cd_dpad_up">Up</string>
+    <string name="cd_dpad_down">Down</string>
+    <string name="cd_dpad_left">Left</string>
+    <string name="cd_dpad_right">Right</string>
+    <string name="btn_back">Back</string>
+    <string name="btn_home">Home</string>
+    <string name="btn_power">Power</string>
+    <string name="btn_search">Search</string>
+    <string name="btn_rewind">Rewind</string>
+    <string name="btn_play_pause">Play / Pause</string>
+    <string name="btn_fast_forward">Forward</string>
+    <string name="btn_vol_down">Vol -</string>
+    <string name="btn_mute">Mute</string>
+    <string name="btn_vol_up">Vol +</string>
+
+    <!-- Quick App Launcher -->
+    <string name="section_quick_apps">Quick Apps</string>
+    <string name="action_add_shortcut">+ Custom</string>
+    <string name="msg_launched_app">Launching %1$s…</string>
+    <string name="msg_not_connected">TV is not connected yet</string>
+
+    <!-- Inline / Dialog IME input -->
+    <string name="ime_dialog_title">Send Text to TV</string>
+    <string name="ime_hint_text">Type or paste search query…</string>
+    <string name="ime_send">Send</string>
+    <string name="ime_send_enter">Send &amp; Enter</string>
+    <string name="ime_sent_feedback">Text sent to TV</string>
+    <string name="ime_empty_error">Enter some text first</string>
+
+    <!-- TVs Manager Bottom Sheet -->
+    <string name="sheet_tvs_title">TVs Manager</string>
+    <string name="section_saved_tvs">Saved TVs</string>
+    <string name="empty_saved_tvs">No paired TVs saved yet.</string>
+    <string name="section_discovered_tvs">Discovered on Wi-Fi</string>
+    <string name="discovered_scanning">Scanning local network for Google TV / Android TV…</string>
+    <string name="discovered_none">No new TVs found yet. Ensure phone and TV are on the same Wi-Fi.</string>
+    <string name="badge_saved">Saved</string>
+    <string name="action_pair">Pair</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_delete">Remove</string>
+    <string name="label_ime_toggle">Keyboard / Current App sync (IME)</string>
+
+    <!-- Manual IP pairing -->
+    <string name="section_manual_ip">Pair by Manual IP</string>
+    <string name="hint_tv_name">TV Name (e.g. Living Room)</string>
+    <string name="hint_tv_host">IP Address (e.g. 192.168.1.40)</string>
+    <string name="hint_pairing_port">Pairing Port (6467)</string>
+    <string name="default_pairing_port" translatable="false">6467</string>
+    <string name="action_pair_manual">Pair Manually</string>
+    <string name="err_invalid_host">Enter a valid IP address or hostname</string>
+    <string name="default_manual_tv_name">Android TV</string>
+
+    <!-- Pairing Dialog -->
+    <string name="pairing_title">Pair with %1$s</string>
+    <string name="pairing_connecting">Connecting to %1$s:%2$d…</string>
+    <string name="pairing_pin_prompt">Enter the 6-character code shown on your TV screen:</string>
+    <string name="pairing_pin_hint">6-char hex code (e.g. A1B2C3)</string>
+    <string name="pairing_submit">Verify &amp; Pair</string>
+    <string name="pairing_cancel">Cancel</string>
+    <string name="pairing_verifying">Verifying pairing code…</string>
+    <string name="pairing_success">Paired with %1$s!</string>
+    <string name="pairing_err_pin_format">Code must be exactly 6 hex characters (0-9, A-F)</string>
+    <string name="pairing_err_pin_mismatch">Code mismatch. Check the code on your TV screen and try again.</string>
+    <string name="pairing_err_connection">Connection failed: %1$s</string>
+
+    <!-- Rename / Delete / Add Shortcut Dialogs -->
+    <string name="rename_tv_title">Rename TV</string>
+    <string name="hint_new_tv_name">TV Name</string>
+    <string name="action_save">Save</string>
+    <string name="delete_tv_title">Remove %1$s?</string>
+    <string name="delete_tv_message">This removes the saved TV and its isolated pairing certificate.</string>
+    <string name="shortcut_add_title">Add App Shortcut</string>
+    <string name="shortcut_edit_title">Edit App Shortcut</string>
+    <string name="shortcut_hint_label">App Name (e.g. Plex)</string>
+    <string name="shortcut_hint_link">Deep Link / URL (e.g. plex://)</string>
+    <string name="shortcut_err_empty">Both name and link are required</string>
+
+    <!-- Batch Actions Bottom Sheet -->
+    <string name="sheet_batch_title">Global TV Actions</string>
+    <string name="sheet_batch_subtitle">Send a command to all %1$d paired TVs concurrently</string>
+    <string name="sheet_batch_empty">Pair at least one TV first to run global actions.</string>
+    <string name="batch_pause_all">Pause All TVs</string>
+    <string name="batch_mute_all">Mute All TVs</string>
+    <string name="batch_power_off_all">Power Off All TVs</string>
+    <string name="batch_running">Sending command to all TVs…</string>
+    <string name="batch_result_ok">Command sent</string>
+    <string name="batch_result_offline">Offline / unreachable</string>
+    <string name="batch_result_pairing_needed">Needs re-pairing</string>
+    <string name="batch_result_error">Failed</string>
+</resources>

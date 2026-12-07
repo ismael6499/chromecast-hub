@@ -1,0 +1,61 @@
+package com.nitsutech.casthub.core;
+
+import com.nitsutech.casthub.core.crypto.TvCertificateManager;
+import com.nitsutech.casthub.core.model.AppShortcut;
+import com.nitsutech.casthub.core.model.TvProfile;
+import com.nitsutech.casthub.core.storage.TvProfileStore;
+
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.io.File;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+public class TvProfileStoreTest {
+    @Rule
+    public TemporaryFolder tempFolder = new TemporaryFolder();
+
+    @Test
+    public void persistsMultipleIsolatedTvsAndRestoresLastActiveOnReopen() throws Exception {
+        File dataDir = tempFolder.newFolder("data");
+        File certsDir = tempFolder.newFolder("certs");
+        TvCertificateManager certManager = new TvCertificateManager(certsDir);
+
+        certManager.generateAndSaveIdentity("tv_1.p12", "CastHub-1");
+        certManager.generateAndSaveIdentity("tv_2.p12", "CastHub-2");
+
+        TvProfileStore store = new TvProfileStore(dataDir, certManager);
+        store.upsertTv(new TvProfile("tv1", "Living Room", "Living._androidtvremote2._tcp.",
+                "192.168.1.50", 6467, 6466, "tv_1.p12", "aa11", true, 100L));
+        store.upsertTv(new TvProfile("tv2", "Bedroom", "Bedroom._androidtvremote2._tcp.",
+                "192.168.1.51", 6467, 6466, "tv_2.p12", "bb22", true, 200L));
+        store.setLastActiveTvId("tv2");
+
+        // Simulate app reopen with fresh TvProfileStore
+        TvProfileStore reopened = new TvProfileStore(dataDir, certManager);
+        assertEquals(2, reopened.getSavedTvs().size());
+        assertEquals("tv2", reopened.getLastActiveTvId());
+        assertNotNull(reopened.getActiveOrFirstTv());
+        assertEquals("Bedroom", reopened.getActiveOrFirstTv().getName());
+
+        // DHCP IP update
+        assertTrue(reopened.updateEndpointIfChanged("tv1", "192.168.1.99", 6466));
+        assertEquals("192.168.1.99", reopened.getTvById("tv1").getHost());
+
+        // Deleting tv2 deletes only tv_2.p12 and falls back active TV to tv1
+        assertTrue(reopened.deleteTv("tv2"));
+        assertFalse(certManager.getCertFile("tv_2.p12").exists());
+        assertTrue(certManager.getCertFile("tv_1.p12").exists());
+        assertEquals("tv1", reopened.getLastActiveTvId());
+
+        // Custom shortcut CRUD
+        AppShortcut custom = reopened.upsertShortcut(
+                new AppShortcut(null, "Plex", "plex://", "custom", true));
+        assertTrue(reopened.getShortcuts().stream().anyMatch(s -> s.getId().equals(custom.getId())));
+    }
+}

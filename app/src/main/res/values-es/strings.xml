@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CastHub</string>
+
+    <!-- Top bar & TV switcher -->
+    <string name="action_batch_actions">Todas las TV</string>
+    <string name="action_manage_tvs">Gestionar TVs</string>
+    <string name="cd_manage_tvs">Gestionar TVs</string>
+    <string name="cd_batch_actions">Acciones globales</string>
+    <string name="chip_add_tv">+ Agregar TV</string>
+
+    <!-- Status card -->
+    <string name="status_no_tv_selected">Ninguna TV emparejada</string>
+    <string name="status_no_tv_hint">Tocá + Agregar TV para buscar o ingresar la IP de tu Chromecast</string>
+    <string name="status_connected">Conectado</string>
+    <string name="status_connecting">Conectando…</string>
+    <string name="status_pairing_needed">Requiere emparejar</string>
+    <string name="status_offline">Sin conexión</string>
+    <string name="status_disconnected">Desconectado</string>
+    <string name="action_reconnect">Reconectar</string>
+    <string name="action_repair">Re-emparejar</string>
+
+    <!-- Live telemetry pills -->
+    <string name="telemetry_power_on">TV Encendida</string>
+    <string name="telemetry_power_standby">En espera</string>
+    <string name="telemetry_vol_level">Vol %1$d%%</string>
+    <string name="telemetry_vol_muted">Silenciado</string>
+    <string name="telemetry_app_prefix">App: %1$s</string>
+
+    <!-- Mode & Keyboard -->
+    <string name="mode_dpad">Cruceta</string>
+    <string name="mode_touchpad">Panel táctil</string>
+    <string name="action_keyboard">Teclado</string>
+    <string name="touchpad_hint_title">Panel Táctil Activo</string>
+    <string name="touchpad_hint_subtitle">Deslizá para navegar • Tocá para elegir • Dos dedos para Atrás</string>
+
+    <!-- D-Pad & Remote buttons -->
+    <string name="dpad_ok">OK</string>
+    <string name="cd_dpad_up">Arriba</string>
+    <string name="cd_dpad_down">Abajo</string>
+    <string name="cd_dpad_left">Izquierda</string>
+    <string name="cd_dpad_right">Derecha</string>
+    <string name="btn_back">Atrás</string>
+    <string name="btn_home">Inicio</string>
+    <string name="btn_power">Encendido</string>
+    <string name="btn_search">Buscar</string>
+    <string name="btn_rewind">Retroceder</string>
+    <string name="btn_play_pause">Reproducir / Pausar</string>
+    <string name="btn_fast_forward">Adelantar</string>
+    <string name="btn_vol_down">Vol -</string>
+    <string name="btn_mute">Silencio</string>
+    <string name="btn_vol_up">Vol +</string>
+
+    <!-- Quick App Launcher -->
+    <string name="section_quick_apps">Apps Rápidas</string>
+    <string name="action_add_shortcut">+ Personalizar</string>
+    <string name="msg_launched_app">Abriendo %1$s…</string>
+    <string name="msg_not_connected">La TV todavía no está conectada</string>
+
+    <!-- Inline / Dialog IME input -->
+    <string name="ime_dialog_title">Enviar texto a la TV</string>
+    <string name="ime_hint_text">Escribí o pegá tu búsqueda…</string>
+    <string name="ime_send">Enviar</string>
+    <string name="ime_send_enter">Enviar y Enter</string>
+    <string name="ime_sent_feedback">Texto enviado a la TV</string>
+    <string name="ime_empty_error">Escribí algún texto primero</string>
+
+    <!-- TVs Manager Bottom Sheet -->
+    <string name="sheet_tvs_title">Administrador de TVs</string>
+    <string name="section_saved_tvs">TVs Guardadas</string>
+    <string name="empty_saved_tvs">Todavía no hay TVs guardadas.</string>
+    <string name="section_discovered_tvs">Encontradas en Wi-Fi</string>
+    <string name="discovered_scanning">Buscando Google TV / Android TV en la red local…</string>
+    <string name="discovered_none">No se encontraron TVs nuevas. Verificá que estén en el mismo Wi-Fi.</string>
+    <string name="badge_saved">Guardada</string>
+    <string name="action_pair">Emparejar</string>
+    <string name="action_rename">Renombrar</string>
+    <string name="action_delete">Eliminar</string>
+    <string name="label_ime_toggle">Sincronizar teclado / App actual (IME)</string>
+
+    <!-- Manual IP pairing -->
+    <string name="section_manual_ip">Emparejar por IP Manual</string>
+    <string name="hint_tv_name">Nombre de la TV (ej. Living)</string>
+    <string name="hint_tv_host">Dirección IP (ej. 192.168.1.40)</string>
+    <string name="hint_pairing_port">Puerto de emparejamiento (6467)</string>
+    <string name="default_pairing_port" translatable="false">6467</string>
+    <string name="action_pair_manual">Emparejar manualmente</string>
+    <string name="err_invalid_host">Ingresá una IP o hostname válido</string>
+    <string name="default_manual_tv_name">Android TV</string>
+
+    <!-- Pairing Dialog -->
+    <string name="pairing_title">Emparejar con %1$s</string>
+    <string name="pairing_connecting">Conectando a %1$s:%2$d…</string>
+    <string name="pairing_pin_prompt">Ingresá el código de 6 caracteres que aparece en tu TV:</string>
+    <string name="pairing_pin_hint">Código hex de 6 caracteres (ej. A1B2C3)</string>
+    <string name="pairing_submit">Verificar y emparejar</string>
+    <string name="pairing_cancel">Cancelar</string>
+    <string name="pairing_verifying">Verificando código…</string>
+    <string name="pairing_success">¡Emparejado con %1$s!</string>
+    <string name="pairing_err_pin_format">El código debe tener 6 caracteres hexadecimales (0-9, A-F)</string>
+    <string name="pairing_err_pin_mismatch">Código incorrecto. Revisá la pantalla de la TV e intentá de nuevo.</string>
+    <string name="pairing_err_connection">Error de conexión: %1$s</string>
+
+    <!-- Rename / Delete / Add Shortcut Dialogs -->
+    <string name="rename_tv_title">Renombrar TV</string>
+    <string name="hint_new_tv_name">Nombre de la TV</string>
+    <string name="action_save">Guardar</string>
+    <string name="delete_tv_title">¿Eliminar %1$s?</string>
+    <string name="delete_tv_message">Esto elimina la TV guardada y su certificado aislado de emparejamiento.</string>
+    <string name="shortcut_add_title">Agregar acceso rápido</string>
+    <string name="shortcut_edit_title">Editar acceso rápido</string>
+    <string name="shortcut_hint_label">Nombre de la app (ej. Plex)</string>
+    <string name="shortcut_hint_link">Deep link / URL (ej. plex://)</string>
+    <string name="shortcut_err_empty">Completá el nombre y el enlace</string>
+
+    <!-- Batch Actions Bottom Sheet -->
+    <string name="sheet_batch_title">Acciones Globales</string>
+    <string name="sheet_batch_subtitle">Enviá un comando a las %1$d TVs emparejadas en paralelo</string>
+    <string name="sheet_batch_empty">Emparejá al menos una TV para usar acciones globales.</string>
+    <string name="batch_pause_all">Pausar todas las TVs</string>
+    <string name="batch_mute_all">Silenciar todas las TVs</string>
+    <string name="batch_power_off_all">Apagar todas las TVs</string>
+    <string name="batch_running">Enviando comando a todas las TVs…</string>
+    <string name="batch_result_ok">Comando enviado</string>
+    <string name="batch_result_offline">Sin conexión / inalcanzable</string>
+    <string name="batch_result_pairing_needed">Requiere re-emparejar</string>
+    <string name="batch_result_error">Falló</string>
+</resources>
