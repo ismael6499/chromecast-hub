@@ -96,7 +96,7 @@ public class TvsManagerBottomSheet extends BottomSheetDialogFragment
 
         renderSavedTvs();
         app.getDiscoveryManager().addListener(this);
-        app.getDiscoveryManager().startDiscovery();
+        app.getDiscoveryManager().restartDiscovery();
     }
 
     @Override

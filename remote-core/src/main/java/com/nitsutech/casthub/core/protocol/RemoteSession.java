@@ -14,9 +14,11 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -25,7 +27,8 @@ import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLSocket;
 
 /**
- * Persistent mutual-TLS session to a single Android TV / Chromecast on TCP 6466.
+ * Persistent mutual-TLS session to a single Android TV / Chromecast on TCP 6466 with
+ * silent auto-reconnect stabilization and queued command flush upon connection.
  */
 public final class RemoteSession {
     public interface Listener {
@@ -35,6 +38,8 @@ public final class RemoteSession {
 
     private static final int CONNECT_TIMEOUT_MS = 5000;
     private static final int SOCKET_READ_TIMEOUT_MS = 20000;
+    private static final int OFFLINE_THRESHOLD = 3;
+    private static final int MAX_PENDING_MESSAGES = 16;
 
     private final TvCertificateManager certManager;
     private final Listener listener;
@@ -43,6 +48,9 @@ public final class RemoteSession {
     private final AtomicReference<TvConnectionState> stateRef = new AtomicReference<>(TvConnectionState.DISCONNECTED);
     private final AtomicReference<TvLiveStatus> statusRef = new AtomicReference<>(TvLiveStatus.empty());
     private final AtomicBoolean intentionalClose = new AtomicBoolean(false);
+    private final AtomicInteger consecutiveFailures = new AtomicInteger(0);
+    private final ConcurrentLinkedQueue<RemoteMessages.RemoteMessage> pendingQueue =
+            new ConcurrentLinkedQueue<>();
 
     private volatile SSLSocket socket;
     private volatile OutputStream out;
@@ -90,6 +98,7 @@ public final class RemoteSession {
         if (current == TvConnectionState.CONNECTED || current == TvConnectionState.CONNECTING) {
             return;
         }
+        consecutiveFailures.set(0);
         startConnectionThread();
     }
 
@@ -98,6 +107,7 @@ public final class RemoteSession {
      */
     public synchronized void reconnectAsync() {
         closeSocketOnly();
+        consecutiveFailures.set(0);
         startConnectionThread();
     }
 
@@ -114,6 +124,7 @@ public final class RemoteSession {
                 return true;
             }
             if (stateRef.get() != TvConnectionState.CONNECTING || readyLatch == null) {
+                consecutiveFailures.set(0);
                 startConnectionThread();
             }
             latch = readyLatch;
@@ -132,6 +143,7 @@ public final class RemoteSession {
 
     public synchronized void disconnect() {
         intentionalClose.set(true);
+        pendingQueue.clear();
         closeSocketOnly();
         setState(TvConnectionState.DISCONNECTED, null);
     }
@@ -141,27 +153,56 @@ public final class RemoteSession {
     }
 
     public boolean sendKey(int keyCode, int direction) {
-        return sendMessage(RemoteMessages.RemoteMessage.keyInject(keyCode, direction));
+        return sendOrQueueMessage(RemoteMessages.RemoteMessage.keyInject(keyCode, direction));
     }
 
     public boolean sendText(String text) {
         if (text == null || text.isEmpty()) {
             return false;
         }
-        return sendMessage(RemoteMessages.RemoteMessage.imeBatchEditText(imeCounter, imeFieldCounter, text));
+        return sendOrQueueMessage(
+                RemoteMessages.RemoteMessage.imeBatchEditText(imeCounter, imeFieldCounter, text));
     }
 
     public boolean launchApp(String appLink) {
         if (appLink == null || appLink.isEmpty()) {
             return false;
         }
-        return sendMessage(RemoteMessages.RemoteMessage.launchAppLink(appLink));
+        return sendOrQueueMessage(RemoteMessages.RemoteMessage.launchAppLink(appLink));
     }
 
-    private boolean sendMessage(RemoteMessages.RemoteMessage message) {
-        if (!isConnected()) {
-            return false;
+    /**
+     * Sends immediately if connected; otherwise queues the command, connects, and flushes on ready.
+     */
+    private boolean sendOrQueueMessage(RemoteMessages.RemoteMessage message) {
+        if (isConnected() && writeMessageInternal(message)) {
+            return true;
         }
+        enqueuePending(message);
+        if (stateRef.get() != TvConnectionState.PAIRING_NEEDED) {
+            connectAsync();
+        }
+        return false;
+    }
+
+    private void enqueuePending(RemoteMessages.RemoteMessage message) {
+        while (pendingQueue.size() >= MAX_PENDING_MESSAGES) {
+            pendingQueue.poll();
+        }
+        pendingQueue.offer(message);
+    }
+
+    private void flushPendingQueue() {
+        RemoteMessages.RemoteMessage next;
+        while (isConnected() && (next = pendingQueue.poll()) != null) {
+            if (!writeMessageInternal(next)) {
+                enqueuePending(next);
+                break;
+            }
+        }
+    }
+
+    private boolean writeMessageInternal(RemoteMessages.RemoteMessage message) {
         byte[] encoded = message.encode();
         writeLock.lock();
         try {
@@ -172,7 +213,7 @@ public final class RemoteSession {
             ProtoWriter.writeFramedMessage(os, encoded);
             return true;
         } catch (IOException e) {
-            handleDisconnect(e);
+            handleTransientFailure(e);
             return false;
         } finally {
             writeLock.unlock();
@@ -195,47 +236,70 @@ public final class RemoteSession {
         t.start();
     }
 
-    private void runSessionLoop(TvProfile profile) {
-        SSLSocket sslSocket = null;
-        try {
-            KeyStore ks = certManager.loadIdentity(profile.getCertFileName());
-            SSLContext ctx = TvCertificateManager.createPinnedRemoteSslContext(ks, profile.getServerCertSha256());
+    private void runSessionLoop(TvProfile initialProfile) {
+        while (!intentionalClose.get()) {
+            TvProfile profile = profileRef.get();
+            if (profile == null) {
+                profile = initialProfile;
+            }
+            SSLSocket sslSocket = null;
+            try {
+                KeyStore ks = certManager.loadIdentity(profile.getCertFileName());
+                SSLContext ctx = TvCertificateManager.createPinnedRemoteSslContext(
+                        ks, profile.getServerCertSha256());
 
-            sslSocket = (SSLSocket) ctx.getSocketFactory().createSocket();
-            sslSocket.connect(new InetSocketAddress(profile.getHost(), profile.getRemotePort()), CONNECT_TIMEOUT_MS);
-            sslSocket.setSoTimeout(SOCKET_READ_TIMEOUT_MS);
-            sslSocket.startHandshake();
+                sslSocket = (SSLSocket) ctx.getSocketFactory().createSocket();
+                sslSocket.connect(
+                        new InetSocketAddress(profile.getHost(), profile.getRemotePort()),
+                        CONNECT_TIMEOUT_MS);
+                sslSocket.setSoTimeout(SOCKET_READ_TIMEOUT_MS);
+                sslSocket.startHandshake();
 
-            this.socket = sslSocket;
-            this.out = sslSocket.getOutputStream();
-            InputStream in = sslSocket.getInputStream();
+                this.socket = sslSocket;
+                this.out = sslSocket.getOutputStream();
+                InputStream in = sslSocket.getInputStream();
 
-            int requestedFeatures = computeRequestedFeatures(profile.isImeEnabled());
-            while (!intentionalClose.get()) {
-                byte[] frame = ProtoReader.readFramedMessage(in);
-                if (frame == null) {
-                    throw new IOException("Remote connection closed by TV");
+                int requestedFeatures = computeRequestedFeatures(profile.isImeEnabled());
+                while (!intentionalClose.get()) {
+                    byte[] frame = ProtoReader.readFramedMessage(in);
+                    if (frame == null) {
+                        throw new IOException("Remote connection closed by TV");
+                    }
+                    RemoteMessages.RemoteMessage msg = RemoteMessages.RemoteMessage.decode(frame);
+                    handleIncomingMessage(msg, requestedFeatures);
                 }
-                RemoteMessages.RemoteMessage msg = RemoteMessages.RemoteMessage.decode(frame);
-                handleIncomingMessage(msg, requestedFeatures);
-            }
-        } catch (SSLException | GeneralSecurityException e) {
-            if (!intentionalClose.get()) {
-                setState(TvConnectionState.PAIRING_NEEDED, e.getMessage());
-            }
-        } catch (IOException e) {
-            if (!intentionalClose.get()) {
-                setState(TvConnectionState.OFFLINE, e.getMessage());
-            }
-        } finally {
-            CountDownLatch latch = readyLatch;
-            if (latch != null) {
-                latch.countDown();
-            }
-            if (sslSocket != null && sslSocket == this.socket) {
-                closeSocketOnly();
+                return;
+            } catch (SSLException | GeneralSecurityException e) {
+                closeSocketOnly(sslSocket);
+                if (!intentionalClose.get()) {
+                    pendingQueue.clear();
+                    setState(TvConnectionState.PAIRING_NEEDED, e.getMessage());
+                }
+                releaseReadyLatch();
+                return;
+            } catch (IOException e) {
+                closeSocketOnly(sslSocket);
+                if (intentionalClose.get()) {
+                    releaseReadyLatch();
+                    return;
+                }
+                int fails = consecutiveFailures.incrementAndGet();
+                if (fails >= OFFLINE_THRESHOLD) {
+                    setState(TvConnectionState.OFFLINE, e.getMessage());
+                    releaseReadyLatch();
+                    return;
+                }
+                setState(TvConnectionState.CONNECTING, e.getMessage());
+                try {
+                    Thread.sleep(fails == 1 ? 300L : 900L);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    releaseReadyLatch();
+                    return;
+                }
             }
         }
+        releaseReadyLatch();
     }
 
     private void handleIncomingMessage(RemoteMessages.RemoteMessage msg, int requestedFeatures)
@@ -258,13 +322,12 @@ public final class RemoteSession {
             writeDirect(RemoteMessages.RemoteMessage.pingResponse(msg.pingVal1));
         }
         if (msg.hasRemoteStart) {
+            consecutiveFailures.set(0);
             TvLiveStatus updated = statusRef.get().withPoweredOn(msg.remoteStartStarted);
             statusRef.set(updated);
             setState(TvConnectionState.CONNECTED, null);
-            CountDownLatch latch = readyLatch;
-            if (latch != null) {
-                latch.countDown();
-            }
+            releaseReadyLatch();
+            flushPendingQueue();
             if (listener != null) {
                 listener.onLiveStatusChanged(profileRef.get().getId(), updated);
             }
@@ -303,7 +366,6 @@ public final class RemoteSession {
             }
         }
         if (msg.hasRemoteError) {
-            // Some TVs surface RemoteError when pairing or session state needs refresh
             if (stateRef.get() != TvConnectionState.CONNECTED) {
                 setState(TvConnectionState.PAIRING_NEEDED, "Remote protocol error");
             }
@@ -324,27 +386,39 @@ public final class RemoteSession {
         }
     }
 
-    private void handleDisconnect(IOException e) {
+    private void handleTransientFailure(IOException e) {
         if (!intentionalClose.get()) {
             closeSocketOnly();
-            setState(TvConnectionState.OFFLINE, e.getMessage());
+            setState(TvConnectionState.CONNECTING, e.getMessage());
+        }
+    }
+
+    private void releaseReadyLatch() {
+        CountDownLatch latch = readyLatch;
+        if (latch != null) {
+            latch.countDown();
         }
     }
 
     private void closeSocketOnly() {
-        out = null;
-        SSLSocket s = socket;
-        socket = null;
-        if (s != null) {
-            try {
-                s.close();
-            } catch (IOException ignored) {
-            }
-        }
+        closeSocketOnly(this.socket);
         Thread t = readerThread;
         readerThread = null;
         if (t != null && t != Thread.currentThread()) {
             t.interrupt();
+        }
+    }
+
+    private void closeSocketOnly(SSLSocket targetSocket) {
+        out = null;
+        if (targetSocket != null) {
+            if (targetSocket == this.socket) {
+                this.socket = null;
+            }
+            try {
+                targetSocket.close();
+            } catch (IOException ignored) {
+            }
         }
     }
 

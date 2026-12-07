@@ -146,9 +146,21 @@ public class RemoteSessionPoolTest {
         assertEquals(Integer.valueOf(RemoteMessages.KEYCODE_MEDIA_PAUSE), tv1Keys.get(0));
         assertEquals(Integer.valueOf(RemoteMessages.KEYCODE_MEDIA_PAUSE), tv2Keys.get(0));
 
+        // 3. Test queued command before connection completes flushes on RemoteStart
+        CountDownLatch queuedLatch = new CountDownLatch(1);
+        List<Integer> tv3Keys = new CopyOnWriteArrayList<>();
+        SSLServerSocket remote3 = startMockRemoteServer(tv1ServerKs, tv3Keys, queuedLatch);
+        TvProfile tv3 = new TvProfile("tv3", "Living Room", "", "127.0.0.1", 6467,
+                remote3.getLocalPort(), "tv_1.p12",
+                TvCertificateManager.sha256Hex(tv1ServerCert.getEncoded()), true, 3L);
+        pool.getOrCreateSession(tv3).sendShortKey(RemoteMessages.KEYCODE_HOME);
+        assertTrue(queuedLatch.await(3, TimeUnit.SECONDS));
+        assertEquals(Integer.valueOf(RemoteMessages.KEYCODE_HOME), tv3Keys.get(0));
+
         pool.disconnectAll();
         remote1.close();
         remote2.close();
+        remote3.close();
     }
 
     private SSLServerSocket startMockRemoteServer(

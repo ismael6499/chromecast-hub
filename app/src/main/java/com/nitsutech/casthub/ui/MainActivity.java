@@ -65,6 +65,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
     private boolean companionActivityActive;
     private boolean userDraggingVolume;
     private boolean userDraggingMedia;
+    private int companionConsecutiveFailures;
     private String lastArtKey = "";
 
     private final Runnable companionStatusPoller = new Runnable() {
@@ -365,6 +366,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
                     if (!companionActivityActive) return;
                     TvProfile current = app.getProfileStore().getTvById(activeTvId);
                     if (current != null && targetHost.equals(current.getHost())) {
+                        companionConsecutiveFailures = 0;
                         applyCompanionStatus(current, status);
                     }
                 });
@@ -373,7 +375,10 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
                     if (!companionActivityActive) return;
                     TvProfile current = app.getProfileStore().getTvById(activeTvId);
                     if (current != null && targetHost.equals(current.getHost())) {
-                        applyCompanionDisconnected();
+                        companionConsecutiveFailures++;
+                        if (companionConsecutiveFailures >= 3) {
+                            applyCompanionDisconnected();
+                        }
                     }
                 });
             }
@@ -571,6 +576,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
         }
         activeTvId = tvId;
         lastArtKey = "";
+        companionConsecutiveFailures = 0;
         app.getProfileStore().setLastActiveTvId(tvId);
         app.getSessionPool().connectActiveTv(target);
         refreshTvChipStrokes();
@@ -601,11 +607,6 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
             return;
         }
         RemoteSession session = app.getSessionPool().getOrCreateSession(active);
-        if (!session.isConnected()) {
-            session.connectAsync();
-            Toast.makeText(this, R.string.msg_not_connected, Toast.LENGTH_SHORT).show();
-            return;
-        }
         commandExecutor.execute(() -> session.sendKey(keyCode, direction));
     }
 
@@ -629,11 +630,6 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
             return;
         }
         RemoteSession session = app.getSessionPool().getOrCreateSession(active);
-        if (!session.isConnected()) {
-            session.connectAsync();
-            Toast.makeText(this, R.string.msg_not_connected, Toast.LENGTH_SHORT).show();
-            return;
-        }
         Toast.makeText(this, getString(R.string.msg_launched_app, shortcut.getLabel()),
                 Toast.LENGTH_SHORT).show();
         commandExecutor.execute(() -> session.launchApp(link));
