@@ -112,10 +112,6 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                     exitMouseMode();
                     return;
                 }
-                if (viewPager.getCurrentItem() > 0) {
-                    viewPager.setCurrentItem(0, true);
-                    return;
-                }
                 setEnabled(false);
                 getOnBackPressedDispatcher().onBackPressed();
             }
