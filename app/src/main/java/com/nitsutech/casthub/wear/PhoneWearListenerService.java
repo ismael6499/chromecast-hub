@@ -107,6 +107,16 @@ public class PhoneWearListenerService extends WearableListenerService {
                 pushActiveStatus(app);
                 break;
             }
+            case "LAUNCH_APP": {
+                String appLink = getStr(cmd, "appLink");
+                if (!appLink.isEmpty()) {
+                    RemoteSession session = app.getSessionPool().getOrCreateSession(target);
+                    if (session.ensureConnected(3500L)) {
+                        session.launchApp(appLink);
+                    }
+                }
+                break;
+            }
             case "VOLUME_DELTA": {
                 int delta = cmd.has("delta") ? cmd.get("delta").getAsInt() : 0;
                 int key = delta >= 0 ? RemoteMessages.KEYCODE_VOLUME_UP : RemoteMessages.KEYCODE_VOLUME_DOWN;
@@ -157,6 +167,16 @@ public class PhoneWearListenerService extends WearableListenerService {
         try {
             cs = app.getCompanionClient().fetchStatus(active.getHost());
         } catch (Exception ignored) {
+        }
+        if (cs == null) {
+            com.nitsutech.casthub.core.model.TvLiveStatus live =
+                    app.getSessionPool().getLiveStatus(active.getId());
+            if (live != null && live.hasVolume()) {
+                cs = new CompanionClient.CompanionStatus();
+                cs.volumeLevel = live.getVolumeLevel();
+                cs.volumeMax = live.getVolumeMax();
+                cs.volumeMuted = live.isVolumeMuted();
+            }
         }
         WearDataSyncManager.pushLiveStateToWatch(
                 this, active, app.getSessionPool().getState(active.getId()), cs);

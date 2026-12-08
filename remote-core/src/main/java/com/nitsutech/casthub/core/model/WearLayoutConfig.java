@@ -14,6 +14,7 @@ public class WearLayoutConfig {
     public static final String PAGE_REMOTE = "REMOTE";
     public static final String PAGE_NOW_PLAYING = "NOW_PLAYING";
     public static final String PAGE_QUICK_ACTIONS = "QUICK_ACTIONS";
+    public static final String PAGE_APPS = "APPS";
     public static final String PAGE_TV_SWITCHER = "TV_SWITCHER";
 
     public static final String ACT_BACK = "BACK";
@@ -29,7 +30,7 @@ public class WearLayoutConfig {
     public static final String ACT_MOUSE = "MOUSE";
     public static final String ACT_REWIND = "REWIND";
     public static final String ACT_FAST_FORWARD = "FAST_FORWARD";
-    public static final int CURRENT_SCHEMA_VERSION = 2;
+    public static final int CURRENT_SCHEMA_VERSION = 3;
 
     public static class ToggleItem {
         public String id;
@@ -66,6 +67,7 @@ public class WearLayoutConfig {
                 new ToggleItem(PAGE_REMOTE, true),
                 new ToggleItem(PAGE_NOW_PLAYING, true),
                 new ToggleItem(PAGE_QUICK_ACTIONS, true),
+                new ToggleItem(PAGE_APPS, true),
                 new ToggleItem(PAGE_TV_SWITCHER, true)
         ));
     }

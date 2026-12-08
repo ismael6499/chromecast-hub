@@ -5,106 +5,201 @@
     android:layout_height="match_parent"
     android:gravity="center"
     android:orientation="vertical"
-    android:paddingHorizontal="20dp"
-    android:paddingVertical="24dp">
+    android:paddingHorizontal="8dp"
+    android:paddingTop="24dp"
+    android:paddingBottom="8dp">
 
     <TextView
         android:id="@+id/tvWearMediaTitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:gravity="center"
-        android:maxLines="2"
-        android:text="@string/page_now_playing"
-        android:textColor="#FFFFFF"
-        android:textSize="14sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/tvWearMediaSub"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_marginHorizontal="24dp"
+        android:layout_marginBottom="4dp"
         android:ellipsize="end"
         android:gravity="center"
         android:maxLines="1"
-        android:textColor="#9AA6B8"
-        android:textSize="11sp" />
+        android:text="@string/page_now_playing"
+        android:textColor="#C4C7C5"
+        android:textSize="11sp"
+        android:textStyle="bold" />
 
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
         android:gravity="center"
         android:orientation="horizontal">
 
-        <ImageButton
-            android:id="@+id/btnWearMediaPrev"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="@drawable/bg_wear_circle"
-            android:contentDescription="@string/cd_prev"
-            android:padding="9dp"
-            android:src="@drawable/ic_rewind"
-            app:tint="#FFFFFF" />
+        <!-- Left Tall Pastel-Blue Volume Rocker -->
+        <LinearLayout
+            android:layout_width="42dp"
+            android:layout_height="128dp"
+            android:background="@drawable/bg_wear_pill_blue"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingVertical="4dp">
 
-        <ImageButton
-            android:id="@+id/btnWearMediaPlayPause"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginHorizontal="10dp"
-            android:background="@drawable/bg_wear_ok"
-            android:contentDescription="@string/cd_play_pause"
-            android:padding="11dp"
-            android:src="@drawable/ic_play_pause"
-            app:tint="#C6EEFF" />
+            <ImageButton
+                android:id="@+id/btnWearVolUp"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_vol_up"
+                android:padding="6dp"
+                android:src="@drawable/ic_arrow_up"
+                app:tint="#1F1F1F" />
 
-        <ImageButton
-            android:id="@+id/btnWearMediaNext"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="@drawable/bg_wear_circle"
-            android:contentDescription="@string/cd_next"
-            android:padding="9dp"
-            android:src="@drawable/ic_fast_forward"
-            app:tint="#FFFFFF" />
-    </LinearLayout>
+            <TextView
+                android:id="@+id/tvWearVolLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:maxLines="2"
+                android:text="@string/vol_pill_label"
+                android:textColor="#1F1F1F"
+                android:textSize="9sp"
+                android:textStyle="bold" />
 
-    <LinearLayout
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:gravity="center"
-        android:orientation="horizontal">
+            <ImageButton
+                android:id="@+id/btnWearVolDown"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_vol_down"
+                android:padding="6dp"
+                android:src="@drawable/ic_arrow_down"
+                app:tint="#1F1F1F" />
+        </LinearLayout>
 
-        <ImageButton
-            android:id="@+id/btnWearVolDown"
-            android:layout_width="38dp"
-            android:layout_height="34dp"
-            android:background="@drawable/bg_wear_pill"
-            android:contentDescription="@string/action_vol_down"
-            android:padding="7dp"
-            android:src="@drawable/ic_vol_down"
-            app:tint="#FFFFFF" />
-
-        <TextView
-            android:id="@+id/tvWearVolLabel"
+        <!-- Center 2x2 Circular Controls + Wide Dots Pill -->
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginHorizontal="10dp"
-            android:textColor="#56CCF2"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:layout_marginHorizontal="6dp"
+            android:gravity="center"
+            android:orientation="vertical">
 
-        <ImageButton
-            android:id="@+id/btnWearVolUp"
-            android:layout_width="38dp"
-            android:layout_height="34dp"
-            android:background="@drawable/bg_wear_pill"
-            android:contentDescription="@string/action_vol_up"
-            android:padding="7dp"
-            android:src="@drawable/ic_vol_up"
-            app:tint="#FFFFFF" />
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/btnCtrlHome"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:background="@drawable/bg_wear_circle_dark"
+                    android:contentDescription="@string/action_home"
+                    android:padding="9dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_home"
+                    app:tint="#FFFFFF" />
+
+                <ImageButton
+                    android:id="@+id/btnCtrlBack"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_wear_circle_dark"
+                    android:contentDescription="@string/action_back"
+                    android:padding="9dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_back"
+                    app:tint="#FFFFFF" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/btnCtrlMute"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:background="@drawable/bg_wear_circle_dark"
+                    android:contentDescription="@string/cd_mute"
+                    android:padding="9dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_vol_mute"
+                    app:tint="#FFFFFF" />
+
+                <ImageButton
+                    android:id="@+id/btnCtrlPlayPause"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_wear_circle_dark"
+                    android:contentDescription="@string/cd_play_pause"
+                    android:padding="9dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_play_pause"
+                    app:tint="#FFFFFF" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/btnWearOpenActionsGrid"
+                android:layout_width="82dp"
+                android:layout_height="34dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_wear_pill"
+                android:clickable="true"
+                android:contentDescription="@string/cd_more_actions"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="@string/dots_pill"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Right Tall Pastel-Blue Media Rocker -->
+        <LinearLayout
+            android:layout_width="42dp"
+            android:layout_height="128dp"
+            android:background="@drawable/bg_wear_pill_blue"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingVertical="4dp">
+
+            <ImageButton
+                android:id="@+id/btnWearMediaPrev"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_prev"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_rewind"
+                app:tint="#1F1F1F" />
+
+            <ImageButton
+                android:id="@+id/btnWearMediaPlayPause"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_play_pause"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_play_pause"
+                app:tint="#1F1F1F" />
+
+            <ImageButton
+                android:id="@+id/btnWearMediaNext"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_next"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_fast_forward"
+                app:tint="#1F1F1F" />
+        </LinearLayout>
     </LinearLayout>
 
 </LinearLayout>

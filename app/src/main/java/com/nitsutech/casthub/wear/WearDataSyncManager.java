@@ -209,6 +209,8 @@ public final class WearDataSyncManager {
                 return R.string.wear_page_now_playing;
             case WearLayoutConfig.PAGE_QUICK_ACTIONS:
                 return R.string.wear_page_quick_actions;
+            case WearLayoutConfig.PAGE_APPS:
+                return R.string.wear_page_apps;
             case WearLayoutConfig.PAGE_TV_SWITCHER:
                 return R.string.wear_page_tv_switcher;
             case WearLayoutConfig.PAGE_REMOTE:

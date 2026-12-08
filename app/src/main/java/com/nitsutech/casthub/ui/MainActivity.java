@@ -67,6 +67,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
     private boolean userDraggingMedia;
     private int companionConsecutiveFailures;
     private String lastArtKey = "";
+    private String lastWatchStateSignature = "";
 
     private final Runnable companionStatusPoller = new Runnable() {
         @Override
@@ -474,6 +475,14 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
                     st.foregroundLabel != null && !st.foregroundLabel.isEmpty()
                             ? st.foregroundLabel
                             : friendlyAppName(st.foregroundPackage)));
+        }
+
+        String mediaKey = media != null ? (media.title + "|" + media.state) : "";
+        String sig = tv.getId() + "|" + st.volumeLevel + "/" + st.volumeMax + "|" + st.volumeMuted + "|" + mediaKey;
+        if (!sig.equals(lastWatchStateSignature)) {
+            lastWatchStateSignature = sig;
+            WearDataSyncManager.pushLiveStateToWatch(
+                    this, tv, app.getSessionPool().getState(tv.getId()), st);
         }
     }
 

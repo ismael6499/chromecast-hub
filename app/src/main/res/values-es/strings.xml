@@ -178,6 +178,7 @@
     <string name="wear_page_remote">Control principal</string>
     <string name="wear_page_now_playing">Reproducción y Volumen</string>
     <string name="wear_page_quick_actions">Acciones rápidas y Voz</string>
+    <string name="wear_page_apps">Grilla de Apps TV</string>
     <string name="wear_page_tv_switcher">Selector de TVs</string>
     <string name="wear_action_voice">Voz a TV</string>
     <string name="wear_action_keyboard">Teclado reloj</string>

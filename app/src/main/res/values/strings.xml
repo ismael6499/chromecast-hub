@@ -178,6 +178,7 @@
     <string name="wear_page_remote">Remote Pad</string>
     <string name="wear_page_now_playing">Now Playing &amp; Volume</string>
     <string name="wear_page_quick_actions">Quick Actions &amp; Voice</string>
+    <string name="wear_page_apps">TV Apps Grid</string>
     <string name="wear_page_tv_switcher">TV Switcher</string>
     <string name="wear_action_voice">Voice to TV</string>
     <string name="wear_action_keyboard">Watch Keyboard</string>

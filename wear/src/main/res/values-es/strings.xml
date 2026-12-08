@@ -48,4 +48,28 @@
     <string name="mouse_mode_label">Mouse activo\nDeslizá para mover • Tocá clic</string>
     <string name="action_rewind">Retroceder</string>
     <string name="action_fast_forward">Adelantar</string>
+    <string name="apps_pill">Apps</string>
+    <string name="vol_pill_label">VOL</string>
+    <string name="vol_percent_format">VOL\n%d%%</string>
+    <string name="dots_pill">••••</string>
+    <string name="brand_youtube" translatable="false">YouTube</string>
+    <string name="brand_netflix" translatable="false">NETFLIX</string>
+    <string name="brand_prime" translatable="false">prime\nvideo</string>
+    <string name="brand_disney" translatable="false">Disney+</string>
+    <string name="brand_twitch" translatable="false">Twitch</string>
+    <string name="brand_spotify" translatable="false">Spotify</string>
+    <string name="short_voice">Voz</string>
+    <string name="short_kbd">Teclado</string>
+    <string name="short_power">Apagar</string>
+    <string name="short_mouse">Mouse</string>
+    <string name="short_rew">Retroceder</string>
+    <string name="short_fwd">Adelantar</string>
+    <string name="short_search">Buscar</string>
+    <string name="short_pause_all">Pausar</string>
+    <string name="short_pad">Cruceta / Panel</string>
+    <string name="short_tvs">Cambiar TV</string>
+    <string name="cd_vol_up">Subir volumen</string>
+    <string name="cd_vol_down">Bajar volumen</string>
+    <string name="cd_mute">Silencio</string>
+    <string name="cd_apps_grid">Abrir apps de la TV</string>
 </resources>

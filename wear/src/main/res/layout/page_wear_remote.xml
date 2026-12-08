@@ -3,18 +3,20 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="12dp">
+    android:paddingHorizontal="12dp"
+    android:paddingTop="24dp"
+    android:paddingBottom="6dp">
 
     <!-- 4 Configurable Corner Quick Action Buttons -->
     <ImageButton
         android:id="@+id/btnCorner0"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_marginStart="10dp"
-        android:layout_marginTop="12dp"
-        android:background="@drawable/bg_wear_circle"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginTop="2dp"
+        android:background="@drawable/bg_wear_circle_dark"
         android:contentDescription="@string/cd_corner_action"
-        android:padding="8dp"
+        android:padding="7dp"
         android:scaleType="fitCenter"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
@@ -22,13 +24,13 @@
 
     <ImageButton
         android:id="@+id/btnCorner1"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_marginTop="12dp"
-        android:layout_marginEnd="10dp"
-        android:background="@drawable/bg_wear_circle"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_marginTop="2dp"
+        android:layout_marginEnd="12dp"
+        android:background="@drawable/bg_wear_circle_dark"
         android:contentDescription="@string/cd_corner_action"
-        android:padding="8dp"
+        android:padding="7dp"
         android:scaleType="fitCenter"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent"
@@ -36,13 +38,13 @@
 
     <ImageButton
         android:id="@+id/btnCorner2"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_marginStart="10dp"
-        android:layout_marginBottom="12dp"
-        android:background="@drawable/bg_wear_circle"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_marginStart="14dp"
+        android:layout_marginBottom="4dp"
+        android:background="@drawable/bg_wear_circle_dark"
         android:contentDescription="@string/cd_corner_action"
-        android:padding="8dp"
+        android:padding="7dp"
         android:scaleType="fitCenter"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -50,88 +52,88 @@
 
     <ImageButton
         android:id="@+id/btnCorner3"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_marginEnd="10dp"
-        android:layout_marginBottom="12dp"
-        android:background="@drawable/bg_wear_circle"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_marginEnd="14dp"
+        android:layout_marginBottom="4dp"
+        android:background="@drawable/bg_wear_circle_dark"
         android:contentDescription="@string/cd_corner_action"
-        android:padding="8dp"
+        android:padding="7dp"
         android:scaleType="fitCenter"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:tint="#F3F6FA" />
 
-    <!-- Central D-Pad Ring -->
+    <!-- Central Material You Rounded D-Pad Card -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/wearDpadContainer"
-        android:layout_width="136dp"
-        android:layout_height="136dp"
-        android:background="@drawable/bg_wear_circle"
-        app:layout_constraintBottom_toBottomOf="parent"
+        android:layout_width="132dp"
+        android:layout_height="122dp"
+        android:background="@drawable/bg_wear_surface_card"
+        app:layout_constraintBottom_toTopOf="@id/btnWearMoreActions"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
         <ImageButton
             android:id="@+id/btnWearUp"
-            android:layout_width="44dp"
-            android:layout_height="36dp"
+            android:layout_width="46dp"
+            android:layout_height="34dp"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/cd_up"
             android:src="@drawable/ic_arrow_up"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
-            app:tint="#FFFFFF" />
+            app:tint="#E8EAED" />
 
         <ImageButton
             android:id="@+id/btnWearDown"
-            android:layout_width="44dp"
-            android:layout_height="36dp"
+            android:layout_width="46dp"
+            android:layout_height="34dp"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/cd_down"
             android:src="@drawable/ic_arrow_down"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:tint="#FFFFFF" />
+            app:tint="#E8EAED" />
 
         <ImageButton
             android:id="@+id/btnWearLeft"
-            android:layout_width="36dp"
-            android:layout_height="44dp"
+            android:layout_width="34dp"
+            android:layout_height="46dp"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/cd_left"
             android:src="@drawable/ic_arrow_left"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
-            app:tint="#FFFFFF" />
+            app:tint="#E8EAED" />
 
         <ImageButton
             android:id="@+id/btnWearRight"
-            android:layout_width="36dp"
-            android:layout_height="44dp"
+            android:layout_width="34dp"
+            android:layout_height="46dp"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/cd_right"
             android:src="@drawable/ic_arrow_right"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent"
-            app:tint="#FFFFFF" />
+            app:tint="#E8EAED" />
 
         <TextView
             android:id="@+id/btnWearOk"
-            android:layout_width="54dp"
-            android:layout_height="54dp"
-            android:background="@drawable/bg_wear_ok"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_wear_dot_center"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
             android:text="@string/dpad_ok"
-            android:textColor="#C6EEFF"
-            android:textSize="13sp"
+            android:textColor="#9AA0A6"
+            android:textSize="11sp"
             android:textStyle="bold"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
@@ -139,14 +141,14 @@
             app:layout_constraintTop_toTopOf="parent" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <!-- Central Touchpad / Mouse Mode -->
+    <!-- Central Touchpad / Mouse Mode Card -->
     <FrameLayout
         android:id="@+id/wearTouchpadContainer"
-        android:layout_width="136dp"
-        android:layout_height="136dp"
-        android:background="@drawable/bg_wear_circle"
+        android:layout_width="132dp"
+        android:layout_height="122dp"
+        android:background="@drawable/bg_wear_surface_card"
         android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/btnWearMoreActions"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
@@ -168,20 +170,25 @@
             android:textSize="10sp" />
     </FrameLayout>
 
-    <!-- Bottom-center More Controls button -->
-    <ImageButton
+    <!-- Bottom-center Apps Pill -->
+    <TextView
         android:id="@+id/btnWearMoreActions"
-        android:layout_width="34dp"
-        android:layout_height="26dp"
+        android:layout_width="wrap_content"
+        android:layout_height="28dp"
         android:layout_marginBottom="2dp"
         android:background="@drawable/bg_wear_pill"
-        android:contentDescription="@string/cd_more_actions"
-        android:padding="4dp"
-        android:scaleType="fitCenter"
-        android:src="@drawable/ic_apps"
+        android:clickable="true"
+        android:contentDescription="@string/cd_apps_grid"
+        android:focusable="true"
+        android:gravity="center"
+        android:minWidth="74dp"
+        android:paddingHorizontal="16dp"
+        android:text="@string/apps_pill"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp"
+        android:textStyle="bold"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:tint="#56CCF2" />
+        app:layout_constraintStart_toStartOf="parent" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

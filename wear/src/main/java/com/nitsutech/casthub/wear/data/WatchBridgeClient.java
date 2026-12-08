@@ -377,6 +377,40 @@ public final class WatchBridgeClient {
         });
     }
 
+    public void sendLaunchApp(String appLink) {
+        TvProfile active = store.getActiveOrFirstTv();
+        if (active == null || appLink == null || appLink.isEmpty()) return;
+        JsonObject cmd = new JsonObject();
+        cmd.addProperty("type", "LAUNCH_APP");
+        cmd.addProperty("tvId", active.getId());
+        cmd.addProperty("appLink", appLink);
+        executor.execute(() -> {
+            if (!sendToPhoneBridge(cmd)) {
+                RemoteSession session = sessionPool.getOrCreateSession(active);
+                if (session.ensureConnected(3500L)) {
+                    session.launchApp(appLink);
+                }
+            }
+        });
+    }
+
+    public void requestStateRefresh() {
+        executor.execute(() -> {
+            try {
+                List<Node> nodes = Tasks.await(Wearable.getNodeClient(context).getConnectedNodes());
+                if (nodes != null && !nodes.isEmpty()) {
+                    for (Node n : nodes) {
+                        Wearable.getMessageClient(context)
+                                .sendMessage(n.getId(), MSG_PATH_REQUEST_SYNC, new byte[0]);
+                    }
+                    return;
+                }
+            } catch (Exception ignored) {
+            }
+            refreshDirectStatusIfNoPhone();
+        });
+    }
+
     private boolean hasConnectedPhoneNode() {
         try {
             List<Node> nodes = Tasks.await(Wearable.getNodeClient(context).getConnectedNodes());
