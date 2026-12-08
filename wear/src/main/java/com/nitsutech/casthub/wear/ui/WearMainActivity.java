@@ -656,7 +656,7 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 int pct = Math.round((st.volumeLevel * 100f) / st.volumeMax);
                 boundVolLabel.setText(st.volumeMuted
                         ? getString(R.string.cd_mute)
-                        : getString(R.string.vol_percent_format, pct));
+                        : getString(R.string.vol_percent_format, st.volumeLevel, st.volumeMax, pct));
             } else {
                 boundVolLabel.setText(R.string.vol_pill_label);
             }

@@ -11,6 +11,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
+import java.util.Arrays;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -71,5 +72,13 @@ public class TvProfileStoreTest {
         assertEquals(4, reopened2.getWearLayoutConfig().getCornerButtons().size());
         assertEquals(WearLayoutConfig.ACT_VOICE, reopened2.getWearLayoutConfig().getCornerButtons().get(0));
         assertEquals(WearLayoutConfig.ACT_BACK, reopened2.getWearLayoutConfig().getCornerButtons().get(2));
+
+        // Reordering saved TVs persists across store reopen
+        reopened2.upsertTv(new TvProfile("tv3", "Gym TV", "Gym._androidtvremote2._tcp.",
+                "192.168.1.52", 6467, 6466, "tv_3.p12", "cc33", true, 300L));
+        assertTrue(reopened2.reorderSavedTvs(Arrays.asList("tv3", "tv1")));
+        TvProfileStore reopened3 = new TvProfileStore(dataDir, certManager);
+        assertEquals("tv3", reopened3.getSavedTvs().get(0).getId());
+        assertEquals("tv1", reopened3.getSavedTvs().get(1).getId());
     }
 }

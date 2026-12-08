@@ -190,4 +190,5 @@
     <string name="cd_move_up">Move up</string>
     <string name="cd_move_down">Move down</string>
     <string name="cd_drag_reorder">Drag to reorder</string>
+    <string name="hint_drag_reorder_tvs">Hold and drag a TV to change its order</string>
 </resources>

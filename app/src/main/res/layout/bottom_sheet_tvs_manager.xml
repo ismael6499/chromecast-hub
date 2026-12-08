@@ -38,12 +38,23 @@
             android:textSize="13sp"
             android:visibility="gone" />
 
-        <LinearLayout
-            android:id="@+id/containerSavedTvs"
+        <TextView
+            android:id="@+id/tvSavedReorderHint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="@string/hint_drag_reorder_tvs"
+            android:textColor="@color/ch_text_secondary"
+            android:textSize="11sp"
+            android:visibility="gone" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvSavedTvs"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:orientation="vertical" />
+            android:nestedScrollingEnabled="false"
+            android:overScrollMode="never" />
 
         <!-- Discovered TVs on Wi-Fi -->
         <TextView

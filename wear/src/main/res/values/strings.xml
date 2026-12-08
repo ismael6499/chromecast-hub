@@ -50,7 +50,7 @@
     <string name="action_fast_forward">Fast Forward</string>
     <string name="apps_pill">Apps</string>
     <string name="vol_pill_label">VOL</string>
-    <string name="vol_percent_format">VOL\n%d%%</string>
+    <string name="vol_percent_format">%1$d/%2$d\n%3$d%%</string>
     <string name="dots_pill">••••</string>
     <string name="brand_youtube" translatable="false">YouTube</string>
     <string name="brand_netflix" translatable="false">NETFLIX</string>

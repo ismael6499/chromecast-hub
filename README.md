@@ -5,9 +5,9 @@ Fast, lightweight multi-Chromecast & Android TV universal remote controller writ
 ## Architecture
 
 - `:remote-core` — Pure Java 17 library (`ProtoWriter`/`ProtoReader`, `PoloMessages`, `RemoteMessages`, `TvCertificateManager`, `PairingClient`, `RemoteSession`, `RemoteSessionPool`, `TvProfileStore`, `WearLayoutConfig`, `WearSyncPayload`) with JUnit 4 unit tests.
-- `:app` — Mobile controller (`com.nitsutech.casthub`, v1.2.4) using Material Components 3, ViewBinding, `NsdManager`, `OnBackPressedDispatcher`, `CompanionClient`, live Wear state sync, and the visual **Galaxy Watch Layout Editor** (`WearConfiguratorActivity`) + Bluetooth DataLayer bridge (`PhoneWearListenerService`).
+- `:app` — Mobile controller (`com.nitsutech.casthub`, v1.2.5) using Material Components 3, ViewBinding, `NsdManager`, `OnBackPressedDispatcher`, `CompanionClient`, drag-to-reorder saved TVs, live Wear state sync, and the visual **Galaxy Watch Layout Editor** (`WearConfiguratorActivity`) + Bluetooth DataLayer bridge (`PhoneWearListenerService`).
 - `:tv-companion` — Android TV companion (`com.nitsutech.casthub.tv`, v1.0.0) hosting an embedded LAN HTTP API on port `8787`, `_casthub-companion._tcp.` mDNS beacon, `MediaProjection` on-demand preview, `NotificationListenerService` media session sync, and `AccessibilityService` pointer/OSD/text injection.
-- `:wear` — Wear OS wrist remote (`com.nitsutech.casthub`, v1.2.0) in 100% Java with Material You remote card, pastel-blue live volume/media rockers, colorful non-closing 2-column actions grid, streaming app launcher grid, hybrid DataLayer bridge + direct Wi-Fi fallback, rotary bezel TV volume, voice-to-TV dictation, watch keyboard, and live synced layout pages/buttons.
+- `:wear` — Wear OS wrist remote (`com.nitsutech.casthub`, v1.2.1) in 100% Java with Material You remote card, pastel-blue live volume (`level/max` + `%`) and media rockers, colorful non-closing 2-column actions grid, streaming app launcher grid, hybrid DataLayer bridge + direct Wi-Fi fallback, rotary bezel TV volume, voice-to-TV dictation, watch keyboard, and live synced layout pages/buttons.
 
 ## Features
 

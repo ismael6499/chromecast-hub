@@ -190,4 +190,5 @@
     <string name="cd_move_up">Subir</string>
     <string name="cd_move_down">Bajar</string>
     <string name="cd_drag_reorder">Arrastrar para reordenar</string>
+    <string name="hint_drag_reorder_tvs">Mantené presionada o arrastrá una TV para reordenar</string>
 </resources>

@@ -16,7 +16,9 @@ import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -174,6 +176,30 @@ public final class TvProfileStore {
         if (tvId.equals(data.lastActiveTvId)) {
             data.lastActiveTvId = data.savedTvs.isEmpty() ? null : data.savedTvs.get(0).getId();
         }
+        persist();
+        return true;
+    }
+
+    public synchronized boolean reorderSavedTvs(List<String> orderedIds) {
+        if (orderedIds == null || data.savedTvs.size() <= 1) {
+            return false;
+        }
+        Map<String, TvProfile> byId = new LinkedHashMap<>();
+        for (TvProfile tv : data.savedTvs) {
+            byId.put(tv.getId(), tv);
+        }
+        List<TvProfile> reordered = new ArrayList<>(data.savedTvs.size());
+        for (String id : orderedIds) {
+            TvProfile found = byId.remove(id);
+            if (found != null) {
+                reordered.add(found);
+            }
+        }
+        reordered.addAll(byId.values());
+        if (reordered.equals(data.savedTvs)) {
+            return false;
+        }
+        data.savedTvs = reordered;
         persist();
         return true;
     }
