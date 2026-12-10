@@ -9,27 +9,6 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- Active TV pill at top (tap to switch TV anytime) -->
-    <TextView
-        android:id="@+id/tvWearHeaderTv"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|center_horizontal"
-        android:layout_marginTop="4dp"
-        android:background="@drawable/bg_wear_pill"
-        android:clickable="true"
-        android:contentDescription="@string/cd_switch_tv"
-        android:ellipsize="end"
-        android:focusable="true"
-        android:maxLines="1"
-        android:maxWidth="136dp"
-        android:paddingHorizontal="10dp"
-        android:paddingVertical="3dp"
-        android:text="@string/app_name"
-        android:textColor="#56CCF2"
-        android:textSize="11sp"
-        android:textStyle="bold" />
-
     <!-- Transient Rotary Volume Overlay -->
     <TextView
         android:id="@+id/tvWearRotaryHud"

@@ -342,6 +342,23 @@
                 android:layout_marginTop="6dp"
                 android:nestedScrollingEnabled="false" />
 
+            <!-- OmniTV Watch Sphere Controls Order & Visibility -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="@string/wear_section_omni_buttons"
+                android:textColor="@color/ch_primary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvWearOmniButtons"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:nestedScrollingEnabled="false" />
+
             <!-- Sync & Reset -->
             <LinearLayout
                 android:layout_width="match_parent"

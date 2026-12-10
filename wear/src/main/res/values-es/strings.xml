@@ -53,6 +53,7 @@
     <string name="vol_percent_format">%1$d/%2$d\n%3$d%%</string>
     <string name="dots_pill">••••</string>
     <string name="brand_youtube" translatable="false">YouTube</string>
+    <string name="brand_smarttube" translatable="false">SmartTube</string>
     <string name="brand_netflix" translatable="false">NETFLIX</string>
     <string name="brand_prime" translatable="false">prime\nvideo</string>
     <string name="brand_disney" translatable="false">Disney+</string>
@@ -72,4 +73,57 @@
     <string name="cd_vol_down">Bajar volumen</string>
     <string name="cd_mute">Silencio</string>
     <string name="cd_apps_grid">Abrir apps de la TV</string>
+    <string name="status_connected_short">Conectado</string>
+    <string name="status_connecting_short">Conectando…</string>
+    <string name="status_disconnected_short">Desconectado</string>
+    <string name="status_pairing_short">Emparejar en celular</string>
+    <string name="status_connecting_tv">Conectando a %1$s…</string>
+    <string name="status_disconnected_tv">Sin conexión: %1$s</string>
+    <string name="status_pairing_tv">Emparejar %1$s en celular</string>
+    <string name="btn_reconnect_tv">Reconectar</string>
+    <string name="cd_tv_status_connected">%1$s: Conectado</string>
+    <string name="cd_tv_status_connecting">%1$s: Conectando</string>
+    <string name="cd_tv_status_disconnected">%1$s: Sin conexión</string>
+    <string name="omni_pill">Omni</string>
+    <string name="cd_open_omnitv">Abrir esfera de controles OmniTV</string>
+    <string name="page_omnitv">OmniTV</string>
+    <string name="short_omni">OmniTV</string>
+    <string name="omni_slider_title">Brillo</string>
+    <string name="omni_cycle_btn">Ciclar Brillo</string>
+    <string name="omni_cycle_pct_fmt">Ciclar (%1$d%%)</string>
+    <string name="omni_status_fmt">Dimmer %1$d%% · %2$s</string>
+    <string name="omni_status_offline">OmniTV sin señal</string>
+    <string name="omni_btn_slider">Slider Brillo</string>
+    <string name="omni_btn_dimmer">Dimmer</string>
+    <string name="omni_btn_pause_screen_off">Pausar y Apagar</string>
+    <string name="omni_btn_black_screen">Negro (Sin Pausar)</string>
+    <string name="omni_btn_blue_light">Luz Azul</string>
+    <string name="omni_btn_grayscale">Grises</string>
+    <string name="omni_btn_cine">Modo Cine</string>
+    <string name="omni_btn_captions">Subtítulos CC</string>
+    <string name="omni_btn_clock">Reloj</string>
+    <string name="omni_btn_night">Nocturno</string>
+    <string name="omni_btn_oled">OLED</string>
+    <string name="omni_btn_still_watching">¿Sigues viendo?</string>
+    <string name="omni_btn_vot">VOT Vivo</string>
+    <string name="omni_btn_speed">Vel. 2x</string>
+    <string name="omni_btn_sleep">Timer</string>
+    <string name="omni_btn_adb">ADB Wi-Fi</string>
+    <string name="omni_btn_mindful">Espera App</string>
+    <string name="omni_btn_ai">IA Video</string>
+    <string name="omni_btn_translate">Traducir</string>
+    <string name="omni_btn_tv_slider">Slider TV</string>
+    <string name="omni_btn_quick_menu">Menú TV</string>
+    <string name="omni_btn_find_remote">Localizar</string>
+    <string name="omni_mode_dimmer">Dimmer</string>
+    <string name="omni_mode_system">Sistema</string>
+    <string name="omni_mode_both">Ambos</string>
+    <string name="omni_on">ON</string>
+    <string name="omni_off">OFF</string>
+    <string name="omni_stop">PARAR</string>
+    <string name="omni_sleep_title">Sleep Timer</string>
+    <string name="omni_sleep_off">Apagar</string>
+    <string name="omni_sleep_min_fmt">%1$d min</string>
+    <string name="omni_brightness_hud_fmt">Brillo %1$d%%</string>
+    <string name="omni_sent_fmt">OmniTV: %1$s</string>
 </resources>

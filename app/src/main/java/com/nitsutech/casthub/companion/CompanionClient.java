@@ -69,7 +69,7 @@ public final class CompanionClient {
     }
 
     public CompanionStatus fetchStatus(String host) throws IOException {
-        String json = getString(host, "/api/status", 1000, 1500);
+        String json = getString(host, "/api/status", 2500, 3500);
         return gson.fromJson(json, CompanionStatus.class);
     }
 
@@ -217,6 +217,7 @@ public final class CompanionClient {
         URL url = new URL("http://" + host + ":" + COMPANION_PORT + path);
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         conn.setRequestMethod(method);
+        conn.setRequestProperty("Connection", "close");
         conn.setConnectTimeout(connectMs);
         conn.setReadTimeout(readMs);
         return conn;

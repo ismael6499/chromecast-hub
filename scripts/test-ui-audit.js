@@ -120,6 +120,64 @@ function main() {
     process.exit(1);
   }
   console.log(`Virtual DOM UI audit PASSED: ${Object.keys(layouts).length} layouts, ${mainIds.size} main IDs verified.`);
+
+  // Audit Wear OS layouts
+  const wearDir = path.join(ROOT, 'wear/src/main/res/layout');
+  const wearLayouts = {};
+  for (const file of fs.readdirSync(wearDir).filter(f => f.endsWith('.xml'))) {
+    const xml = fs.readFileSync(path.join(wearDir, file), 'utf8');
+    wearLayouts[file] = parseXmlToJsonTree(xml);
+  }
+
+  const wearErrors = [];
+  const wearMainIds = new Set(
+    collectNodes(wearLayouts['activity_wear_main.xml'])
+      .map(n => n.attrs['android:id'])
+      .filter(Boolean)
+      .map(id => id.replace('@+id/', '').replace('@id/', ''))
+  );
+  if (wearMainIds.has('tvWearHeaderTv')) {
+    wearErrors.push('activity_wear_main.xml must not contain global tvWearHeaderTv overlay');
+  }
+
+  const wearRemoteIds = new Set(
+    collectNodes(wearLayouts['page_wear_remote.xml'])
+      .map(n => n.attrs['android:id'])
+      .filter(Boolean)
+      .map(id => id.replace('@+id/', '').replace('@id/', ''))
+  );
+  for (const id of ['tvWearHeaderTv', 'wearDpadContainer', 'wearTouchpadContainer', 'wearTouchpadView', 'btnWearMoreActions']) {
+    if (!wearRemoteIds.has(id)) {
+      wearErrors.push(`page_wear_remote.xml missing ${id}`);
+    }
+  }
+
+  const actionsOrderedIds = collectNodes(wearLayouts['page_wear_actions_grid.xml'])
+    .map(n => n.attrs['android:id'])
+    .filter(Boolean)
+    .map(id => id.replace('@+id/', '').replace('@id/', ''));
+  const padIdx = actionsOrderedIds.indexOf('btnGridTogglePad');
+  const mouseIdx = actionsOrderedIds.indexOf('btnGridMouse');
+  const switchTvIdx = actionsOrderedIds.indexOf('btnGridSwitchTv');
+  if (padIdx < 0 || mouseIdx < 0 || switchTvIdx < 0) {
+    wearErrors.push('page_wear_actions_grid.xml missing btnGridTogglePad, btnGridMouse, or btnGridSwitchTv');
+  } else if (padIdx > mouseIdx) {
+    wearErrors.push('page_wear_actions_grid.xml must place btnGridTogglePad before btnGridMouse');
+  }
+
+  for (const [file, tree] of Object.entries(wearLayouts)) {
+    for (const node of collectNodes(tree)) {
+      if (node.tag === 'ImageButton' && !node.attrs['android:contentDescription']) {
+        wearErrors.push(`ImageButton missing contentDescription in wear/${file}: ${node.attrs['android:id']}`);
+      }
+    }
+  }
+
+  if (wearErrors.length) {
+    console.error('Wear Virtual DOM UI audit FAILED:\n' + wearErrors.map(e => ` - ${e}`).join('\n'));
+    process.exit(1);
+  }
+  console.log(`Wear Virtual DOM UI audit PASSED: ${Object.keys(wearLayouts).length} layouts verified.`);
 }
 
 main();

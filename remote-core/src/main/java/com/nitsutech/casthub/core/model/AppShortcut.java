@@ -66,6 +66,7 @@ public class AppShortcut {
 
     public static List<AppShortcut> defaultShortcuts() {
         List<AppShortcut> list = new ArrayList<>();
+        list.add(new AppShortcut("smarttube", "SmartTube", "market://launch?id=org.smarttube.stable", "smarttube", false));
         list.add(new AppShortcut("youtube", "YouTube", "vnd.youtube://", "youtube", false));
         list.add(new AppShortcut("netflix", "Netflix", "https://www.netflix.com", "netflix", false));
         list.add(new AppShortcut("prime", "Prime Video", "https://app.primevideo.com", "prime", false));

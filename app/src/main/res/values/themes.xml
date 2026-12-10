@@ -35,4 +35,20 @@
         <item name="strokeColor">@color/ch_outline</item>
         <item name="strokeWidth">1dp</item>
     </style>
+
+    <style name="Widget.CastHub.RemoteCircleButton" parent="Widget.Material3.Button.TonalButton">
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:paddingStart">0dp</item>
+        <item name="android:paddingEnd">0dp</item>
+        <item name="backgroundTint">@color/ch_surface_elevated</item>
+        <item name="android:textColor">@color/ch_text_primary</item>
+        <item name="iconTint">@color/ch_text_primary</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconPadding">0dp</item>
+        <item name="iconSize">22dp</item>
+        <item name="cornerRadius">29dp</item>
+        <item name="strokeColor">@color/ch_outline</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
 </resources>

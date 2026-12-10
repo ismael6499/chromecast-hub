@@ -2,6 +2,10 @@ package com.nitsutech.casthub.wear.ui;
 
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -13,10 +17,16 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import androidx.core.content.ContextCompat;
+import androidx.core.widget.ImageViewCompat;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
@@ -25,10 +35,13 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.InputDeviceCompat;
 import androidx.core.view.MotionEventCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.widget.TextViewCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.viewpager2.widget.ViewPager2;
 
+import com.nitsutech.casthub.core.model.TvConnectionState;
 import com.nitsutech.casthub.core.model.TvProfile;
 import com.nitsutech.casthub.core.model.WearLayoutConfig;
 import com.nitsutech.casthub.core.proto.RemoteMessages;
@@ -37,6 +50,7 @@ import com.nitsutech.casthub.wear.WatchApp;
 import com.nitsutech.casthub.wear.data.WatchBridgeClient;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -45,18 +59,37 @@ import java.util.List;
  * voice dictation, keyboard input, and swipe-locked Mouse Pointer mode.
  */
 public class WearMainActivity extends AppCompatActivity implements WatchBridgeClient.Listener {
+    private static final String PREFS_WEAR_UI = "casthub_wear_ui";
+    private static final String KEY_HAS_LOCAL_PAD = "has_local_pad_override";
+    private static final String KEY_LOCAL_TOUCHPAD = "local_touchpad_override";
+    private static final String KEY_LAST_CFG_TS = "last_remote_cfg_updated_at";
+
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private WatchApp app;
     private ViewPager2 viewPager;
-    private TextView tvHeaderTv;
     private TextView tvRotaryHud;
     private PagesAdapter pagesAdapter;
 
+    private TextView boundHeaderTv;
     private TextView boundMediaTitle;
     private TextView boundVolLabel;
+    private TextView boundOmniStatus;
+    private LinearLayout boundOmniContainer;
+
+    private AlertDialog activeBrightnessDialog;
+    private TextView dlgBrightPct;
+    private TextView dlgDimmerToggle;
+    private SeekBar dlgSeek;
+    private TextView dlgCycle;
+    private TextView dlgMode;
+    private LinearLayout dlgPresets;
+    private boolean updatingDlgSeek;
+    private Runnable pendingWatchBrightSend;
 
     private boolean localTouchpadOverride;
     private boolean hasLocalPadOverride;
+    private boolean lastOmniFinderSupported;
+    private long lastRemoteConfigUpdatedAtMs;
     private boolean mouseModeActive;
     private long lastRotaryStepMs;
 
@@ -95,15 +128,21 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         setContentView(R.layout.activity_wear_main);
 
         app = (WatchApp) getApplication();
+        loadLocalPadPrefs();
         viewPager = findViewById(R.id.wearViewPager);
-        tvHeaderTv = findViewById(R.id.tvWearHeaderTv);
         tvRotaryHud = findViewById(R.id.tvWearRotaryHud);
-
-        tvHeaderTv.setOnClickListener(v -> showQuickTvSelectorDialog());
 
         pagesAdapter = new PagesAdapter();
         viewPager.setAdapter(pagesAdapter);
         viewPager.setOffscreenPageLimit(2);
+        viewPager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
+            @Override
+            public void onPageSelected(int position) {
+                if (WearLayoutConfig.PAGE_OMNITV.equals(pagesAdapter.pageAt(position))) {
+                    app.getBridgeClient().requestOmniState();
+                }
+            }
+        });
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -166,7 +205,14 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
 
     @Override
     public void onSyncApplied() {
-        hasLocalPadOverride = false;
+        long remoteUpdatedAt = app.getProfileStore().getWearLayoutConfig().getUpdatedAtMs();
+        if (lastRemoteConfigUpdatedAtMs > 0L && remoteUpdatedAt > lastRemoteConfigUpdatedAtMs) {
+            hasLocalPadOverride = false;
+        }
+        if (remoteUpdatedAt > 0L) {
+            lastRemoteConfigUpdatedAtMs = remoteUpdatedAt;
+        }
+        saveLocalPadPrefs();
         reloadUiFromStore();
     }
 
@@ -176,11 +222,83 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
     }
 
     private void reloadUiFromStore() {
-        TvProfile active = app.getProfileStore().getActiveOrFirstTv();
-        tvHeaderTv.setText(active != null
-                ? (active.getName() + " ▾")
-                : (getString(R.string.app_name) + " ▾"));
+        updateHeaderTvText();
         pagesAdapter.refreshPages(app.getProfileStore().getWearLayoutConfig().getEnabledPages());
+        rebuildOmniButtonsIfBound();
+    }
+
+    private void updateHeaderTvText() {
+        if (boundHeaderTv == null) return;
+        TvProfile active = app.getProfileStore().getActiveOrFirstTv();
+        TvConnectionState state = resolveEffectiveConnectionState(active, app.getBridgeClient().getLiveState());
+        String displayName = active != null ? active.getName() : getString(R.string.app_name);
+        boundHeaderTv.setText(displayName + " ▾");
+
+        int bgRes;
+        int dotColor;
+        int textColor;
+        int cdRes;
+        if (state == TvConnectionState.CONNECTED) {
+            bgRes = R.drawable.bg_wear_pill_connected;
+            dotColor = Color.parseColor("#34D399");
+            textColor = Color.parseColor("#6EE7B7");
+            cdRes = R.string.cd_tv_status_connected;
+        } else if (state == TvConnectionState.CONNECTING) {
+            bgRes = R.drawable.bg_wear_pill_connecting;
+            dotColor = Color.parseColor("#7DD3FC");
+            textColor = Color.parseColor("#BAE6FD");
+            cdRes = R.string.cd_tv_status_connecting;
+        } else {
+            bgRes = R.drawable.bg_wear_pill_disconnected;
+            dotColor = Color.parseColor("#F87171");
+            textColor = Color.parseColor("#FCA5A5");
+            cdRes = R.string.cd_tv_status_disconnected;
+        }
+        boundHeaderTv.setBackgroundResource(bgRes);
+        boundHeaderTv.setTextColor(textColor);
+        TextViewCompat.setCompoundDrawableTintList(boundHeaderTv, ColorStateList.valueOf(dotColor));
+        boundHeaderTv.setContentDescription(getString(cdRes, displayName));
+    }
+
+    private TvConnectionState resolveEffectiveConnectionState(
+            TvProfile active,
+            WatchBridgeClient.LiveWatchState st) {
+        if (active == null) {
+            return TvConnectionState.DISCONNECTED;
+        }
+        if (st != null && (st.tvId == null || st.tvId.isEmpty() || st.tvId.equals(active.getId()))) {
+            return st.connectionState != null ? st.connectionState : TvConnectionState.DISCONNECTED;
+        }
+        return TvConnectionState.CONNECTING;
+    }
+
+    private String shortStatusLabel(TvConnectionState state) {
+        if (state == TvConnectionState.CONNECTED) {
+            return getString(R.string.status_connected_short);
+        }
+        if (state == TvConnectionState.CONNECTING) {
+            return getString(R.string.status_connecting_short);
+        }
+        if (state == TvConnectionState.PAIRING_NEEDED) {
+            return getString(R.string.status_pairing_short);
+        }
+        return getString(R.string.status_disconnected_short);
+    }
+
+    private void loadLocalPadPrefs() {
+        SharedPreferences prefs = getSharedPreferences(PREFS_WEAR_UI, MODE_PRIVATE);
+        hasLocalPadOverride = prefs.getBoolean(KEY_HAS_LOCAL_PAD, false);
+        localTouchpadOverride = prefs.getBoolean(KEY_LOCAL_TOUCHPAD, false);
+        lastRemoteConfigUpdatedAtMs = prefs.getLong(KEY_LAST_CFG_TS, 0L);
+    }
+
+    private void saveLocalPadPrefs() {
+        getSharedPreferences(PREFS_WEAR_UI, MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_HAS_LOCAL_PAD, hasLocalPadOverride)
+                .putBoolean(KEY_LOCAL_TOUCHPAD, localTouchpadOverride)
+                .putLong(KEY_LAST_CFG_TS, lastRemoteConfigUpdatedAtMs)
+                .apply();
     }
 
     private void navigateToPage(String pageId, Runnable fallback) {
@@ -196,14 +314,14 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         mouseModeActive = true;
         viewPager.setUserInputEnabled(false);
         viewPager.setCurrentItem(0, false);
-        pagesAdapter.notifyDataSetChanged();
+        pagesAdapter.notifyItemChanged(0);
     }
 
     private void exitMouseMode() {
         mouseModeActive = false;
         viewPager.setUserInputEnabled(true);
         app.getBridgeClient().sendPointerHide();
-        pagesAdapter.notifyDataSetChanged();
+        pagesAdapter.notifyItemChanged(0);
     }
 
     private void toggleTouchpadMode() {
@@ -216,7 +334,11 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 : WearLayoutConfig.PAD_TOUCHPAD.equals(cfg.getPrimaryPadMode());
         localTouchpadOverride = !currentTouch;
         hasLocalPadOverride = true;
-        pagesAdapter.notifyDataSetChanged();
+        if (cfg.getUpdatedAtMs() > 0L) {
+            lastRemoteConfigUpdatedAtMs = cfg.getUpdatedAtMs();
+        }
+        saveLocalPadPrefs();
+        pagesAdapter.notifyItemChanged(0);
         viewPager.setCurrentItem(0, true);
     }
 
@@ -234,16 +356,25 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
     private void showQuickTvSelectorDialog() {
         List<TvProfile> tvs = app.getProfileStore().getSavedTvs();
         TvProfile active = app.getProfileStore().getActiveOrFirstTv();
+        TvConnectionState state = resolveEffectiveConnectionState(active, app.getBridgeClient().getLiveState());
 
         List<String> labels = new ArrayList<>();
         for (TvProfile tv : tvs) {
             boolean isActive = active != null && tv.getId().equals(active.getId());
-            labels.add(isActive ? ("● " + tv.getName()) : tv.getName());
+            labels.add(isActive ? ("● " + tv.getName() + " (" + shortStatusLabel(state) + ")") : tv.getName());
+        }
+        boolean showReconnect = active != null && state != TvConnectionState.CONNECTED;
+        if (showReconnect) {
+            labels.add("↻ " + getString(R.string.btn_reconnect_tv));
         }
         labels.add("↻ " + getString(R.string.btn_sync_phone));
 
+        String title = active != null
+                ? (getString(R.string.dialog_switch_tv_title) + " • " + shortStatusLabel(state))
+                : getString(R.string.dialog_switch_tv_title);
+
         new AlertDialog.Builder(this)
-                .setTitle(R.string.dialog_switch_tv_title)
+                .setTitle(title)
                 .setItems(labels.toArray(new String[0]), (d, which) -> {
                     if (which < tvs.size()) {
                         TvProfile chosen = tvs.get(which);
@@ -252,6 +383,8 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                         app.getBridgeClient().requestStateRefresh();
                         Toast.makeText(this, getString(R.string.msg_tv_selected, chosen.getName()),
                                 Toast.LENGTH_SHORT).show();
+                    } else if (showReconnect && which == tvs.size()) {
+                        app.getBridgeClient().reconnectActiveTv();
                     } else {
                         app.getBridgeClient().pullLatestDataItemAndRequestSync();
                     }
@@ -277,7 +410,7 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
 
     private List<RowEntry> buildExtraActionEntries() {
         List<RowEntry> rows = new ArrayList<>();
-        rows.add(new RowEntry(R.drawable.ic_apps,
+        rows.add(new RowEntry(R.drawable.ic_mouse,
                 mouseModeActive ? getString(R.string.action_exit_mouse) : getString(R.string.action_mouse_mode),
                 () -> executeAction(WearLayoutConfig.ACT_MOUSE)));
         rows.add(new RowEntry(R.drawable.ic_tv, getString(R.string.dialog_switch_tv_title),
@@ -296,7 +429,7 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 () -> executeAction(WearLayoutConfig.ACT_REWIND)));
         rows.add(new RowEntry(R.drawable.ic_fast_forward, getString(R.string.action_fast_forward),
                 () -> executeAction(WearLayoutConfig.ACT_FAST_FORWARD)));
-        rows.add(new RowEntry(R.drawable.ic_apps, getString(R.string.action_toggle_touchpad),
+        rows.add(new RowEntry(R.drawable.ic_touchpad, getString(R.string.action_toggle_touchpad),
                 this::toggleTouchpadMode));
         rows.add(new RowEntry(R.drawable.ic_play_pause, getString(R.string.action_pause_all),
                 () -> app.getBridgeClient().sendBatchKey(RemoteMessages.KEYCODE_MEDIA_PAUSE)));
@@ -349,6 +482,9 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 } else {
                     enterMouseMode();
                 }
+                break;
+            case WearLayoutConfig.ACT_OMNITV:
+                openOmniTvSphereOrMenu();
                 break;
             default:
                 break;
@@ -412,7 +548,8 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
             case WearLayoutConfig.ACT_FAST_FORWARD: return R.drawable.ic_fast_forward;
             case WearLayoutConfig.ACT_VOL_DOWN: return R.drawable.ic_vol_down;
             case WearLayoutConfig.ACT_VOL_UP: return R.drawable.ic_vol_up;
-            case WearLayoutConfig.ACT_MOUSE: return R.drawable.ic_apps;
+            case WearLayoutConfig.ACT_MOUSE: return R.drawable.ic_mouse;
+            case WearLayoutConfig.ACT_OMNITV: return R.drawable.ic_brightness;
             default: return R.drawable.ic_apps;
         }
     }
@@ -432,6 +569,7 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
             case WearLayoutConfig.ACT_VOL_DOWN: return R.string.action_vol_down;
             case WearLayoutConfig.ACT_VOL_UP: return R.string.action_vol_up;
             case WearLayoutConfig.ACT_MOUSE: return R.string.action_mouse_mode;
+            case WearLayoutConfig.ACT_OMNITV: return R.string.page_omnitv;
             default: return R.string.app_name;
         }
     }
@@ -440,6 +578,9 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         private final List<String> pages = new ArrayList<>();
 
         void refreshPages(List<String> newPages) {
+            if (pages.equals(newPages)) {
+                return;
+            }
             pages.clear();
             pages.addAll(newPages);
             notifyDataSetChanged();
@@ -449,6 +590,10 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
             return pages.indexOf(pageId);
         }
 
+        String pageAt(int pos) {
+            return pos >= 0 && pos < pages.size() ? pages.get(pos) : "";
+        }
+
         @Override
         public int getItemViewType(int position) {
             String page = pages.get(position);
@@ -456,6 +601,7 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
             if (WearLayoutConfig.PAGE_QUICK_ACTIONS.equals(page)) return 2;
             if (WearLayoutConfig.PAGE_TV_SWITCHER.equals(page)) return 3;
             if (WearLayoutConfig.PAGE_APPS.equals(page)) return 4;
+            if (WearLayoutConfig.PAGE_OMNITV.equals(page)) return 5;
             return 0;
         }
 
@@ -475,6 +621,9 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
             if (viewType == 4) {
                 return new SimpleHolder(inf.inflate(R.layout.page_wear_apps_grid, parent, false));
             }
+            if (viewType == 5) {
+                return new SimpleHolder(inf.inflate(R.layout.page_wear_omnitv, parent, false));
+            }
             return new SimpleHolder(inf.inflate(R.layout.page_wear_remote, parent, false));
         }
 
@@ -490,6 +639,8 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 bindActionsGridPage(root);
             } else if (type == 4) {
                 bindAppsGridPage(root);
+            } else if (type == 5) {
+                bindOmniTvPage(root);
             } else {
                 bindTvSwitcherPage(root);
             }
@@ -502,6 +653,10 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
     }
 
     private void bindRemotePage(View root) {
+        boundHeaderTv = root.findViewById(R.id.tvWearHeaderTv);
+        boundHeaderTv.setOnClickListener(v -> showQuickTvSelectorDialog());
+        updateHeaderTvText();
+
         WearLayoutConfig cfg = app.getProfileStore().getWearLayoutConfig();
         boolean useTouchpad = mouseModeActive || (hasLocalPadOverride
                 ? localTouchpadOverride
@@ -513,6 +668,16 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         dpad.setVisibility(useTouchpad ? View.GONE : View.VISIBLE);
         touchpad.setVisibility(useTouchpad ? View.VISIBLE : View.GONE);
         tpLabel.setText(mouseModeActive ? R.string.mouse_mode_label : R.string.touchpad_label);
+
+        root.post(() -> {
+            if (useTouchpad && root.getHeight() > 0) {
+                int edgePx = Math.round(48f * getResources().getDisplayMetrics().density);
+                ViewCompat.setSystemGestureExclusionRects(
+                        root, Collections.singletonList(new Rect(0, 0, edgePx, root.getHeight())));
+            } else {
+                ViewCompat.setSystemGestureExclusionRects(root, Collections.emptyList());
+            }
+        });
 
         WearDpadHoldListener.Dispatcher disp = (k, d) -> app.getBridgeClient().sendKey(k, d);
         root.findViewById(R.id.btnWearUp).setOnTouchListener(
@@ -544,6 +709,14 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 app.getBridgeClient().sendPointerClick();
             }
         });
+
+        View btnOpenOmni = root.findViewById(R.id.btnWearOpenOmni);
+        if (btnOpenOmni != null) {
+            btnOpenOmni.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                openOmniTvSphereOrMenu();
+            });
+        }
 
         root.findViewById(R.id.btnWearMoreActions).setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
@@ -635,16 +808,34 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
 
     private void updateBoundLiveViews(WatchBridgeClient.LiveWatchState st) {
         if (st == null) return;
+        updateHeaderTvText();
         TvProfile active = app.getProfileStore().getActiveOrFirstTv();
+        TvConnectionState connState = resolveEffectiveConnectionState(active, st);
         if (boundMediaTitle != null) {
+            String nextTitle;
             if (st.mediaTitle != null && !st.mediaTitle.isEmpty()) {
-                boundMediaTitle.setText(st.mediaTitle);
-            } else if (st.foregroundLabel != null && !st.foregroundLabel.isEmpty()) {
-                boundMediaTitle.setText(st.foregroundLabel);
+                nextTitle = st.mediaTitle;
+            } else if (connState == TvConnectionState.CONNECTED
+                    && st.foregroundLabel != null && !st.foregroundLabel.isEmpty()) {
+                nextTitle = st.foregroundLabel;
             } else if (active != null) {
-                boundMediaTitle.setText(getString(R.string.media_idle, active.getName()));
+                if (connState == TvConnectionState.CONNECTING) {
+                    nextTitle = getString(R.string.status_connecting_tv, active.getName());
+                } else if (connState == TvConnectionState.PAIRING_NEEDED) {
+                    nextTitle = getString(R.string.status_pairing_tv, active.getName());
+                } else if (connState == TvConnectionState.CONNECTED) {
+                    nextTitle = getString(R.string.media_idle, active.getName());
+                } else {
+                    nextTitle = getString(R.string.status_disconnected_tv, active.getName());
+                }
             } else {
-                boundMediaTitle.setText(R.string.page_now_playing);
+                nextTitle = getString(R.string.page_now_playing);
+            }
+            if (!nextTitle.contentEquals(boundMediaTitle.getText())) {
+                boundMediaTitle.setText(nextTitle);
+            }
+            if (!boundMediaTitle.isSelected()) {
+                boundMediaTitle.setSelected(true);
             }
         }
         if (boundVolLabel != null) {
@@ -657,9 +848,17 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 boundVolLabel.setText(R.string.vol_pill_label);
             }
         }
+        if (st.omniRemoteFinderSupported != lastOmniFinderSupported) {
+            lastOmniFinderSupported = st.omniRemoteFinderSupported;
+            rebuildOmniButtonsIfBound();
+        }
+        refreshOmniTvStatusViews(st);
+        refreshBrightnessDialogViews(st);
     }
 
     private void bindActionsGridPage(View root) {
+        bindGridButton(root, R.id.btnGridOmniTv, this::openOmniTvSphereOrMenu);
+        bindGridButton(root, R.id.btnGridBrightnessSlider, this::showWearBrightnessSliderDialog);
         bindGridButton(root, R.id.btnGridVoice, () -> executeAction(WearLayoutConfig.ACT_VOICE));
         bindGridButton(root, R.id.btnGridKbd, () -> executeAction(WearLayoutConfig.ACT_KEYBOARD));
         bindGridButton(root, R.id.btnGridPower, () -> executeAction(WearLayoutConfig.ACT_POWER));
@@ -675,6 +874,8 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
     }
 
     private void bindAppsGridPage(View root) {
+        bindGridButton(root, R.id.cardAppSmartTube,
+                () -> launchAppOnTv("market://launch?id=org.smarttube.stable", R.string.brand_smarttube));
         bindGridButton(root, R.id.cardAppYt, () -> launchAppOnTv("vnd.youtube://", R.string.brand_youtube));
         bindGridButton(root, R.id.cardAppNetflix, () -> launchAppOnTv("https://www.netflix.com", R.string.brand_netflix));
         bindGridButton(root, R.id.cardAppPrime, () -> launchAppOnTv("https://app.primevideo.com", R.string.brand_prime));
@@ -690,6 +891,508 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                 action.run();
             });
+        }
+    }
+
+    private void openOmniTvSphereOrMenu() {
+        app.getBridgeClient().requestOmniState();
+        navigateToPage(WearLayoutConfig.PAGE_OMNITV, this::showOmniFallbackMenuDialog);
+    }
+
+    private void showOmniFallbackMenuDialog() {
+        boolean finderSupported = app.getBridgeClient().getLiveState().omniRemoteFinderSupported;
+        List<String> rawEnabled = app.getProfileStore().getWearLayoutConfig().getEnabledOmniButtons();
+        List<String> enabled = new ArrayList<>();
+        for (String id : rawEnabled) {
+            if (WearLayoutConfig.OMNI_FIND_REMOTE.equals(id) && !finderSupported) continue;
+            enabled.add(id);
+        }
+        String[] labels = new String[enabled.size()];
+        for (int i = 0; i < enabled.size(); i++) {
+            labels[i] = getString(labelForOmniAction(enabled.get(i)));
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.page_omnitv)
+                .setItems(labels, (d, which) -> {
+                    if (which >= 0 && which < enabled.size()) {
+                        handleWearOmniAction(enabled.get(which));
+                    }
+                })
+                .show();
+    }
+
+    private void bindOmniTvPage(View root) {
+        boundOmniStatus = root.findViewById(R.id.tvWearOmniStatus);
+        boundOmniContainer = root.findViewById(R.id.containerWearOmniButtons);
+        if (boundOmniStatus != null) {
+            boundOmniStatus.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                app.getBridgeClient().requestOmniState();
+            });
+        }
+        rebuildOmniButtonsIfBound();
+        app.getBridgeClient().requestOmniState();
+    }
+
+    private void rebuildOmniButtonsIfBound() {
+        if (boundOmniContainer == null) return;
+        boundOmniContainer.removeAllViews();
+        boolean finderSupported = app.getBridgeClient().getLiveState().omniRemoteFinderSupported;
+        lastOmniFinderSupported = finderSupported;
+        List<String> enabled = app.getProfileStore().getWearLayoutConfig().getEnabledOmniButtons();
+        float density = getResources().getDisplayMetrics().density;
+        int gapPx = Math.round(6 * density);
+
+        for (int i = 0; i < enabled.size(); i++) {
+            final String id = enabled.get(i);
+            if (WearLayoutConfig.OMNI_FIND_REMOTE.equals(id) && !finderSupported) {
+                continue;
+            }
+            LinearLayout card = new LinearLayout(this);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = gapPx;
+            card.setLayoutParams(lp);
+            card.setOrientation(LinearLayout.HORIZONTAL);
+            card.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            card.setPadding(Math.round(11 * density), Math.round(9 * density),
+                    Math.round(11 * density), Math.round(9 * density));
+            card.setClickable(true);
+            card.setFocusable(true);
+            card.setTag(id);
+
+            ImageView iv = new ImageView(this);
+            int iconPx = Math.round(18 * density);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(iconPx, iconPx);
+            ilp.setMarginEnd(Math.round(8 * density));
+            iv.setLayoutParams(ilp);
+            iv.setImageResource(iconForOmniAction(id));
+
+            TextView tvTitle = new TextView(this);
+            tvTitle.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            tvTitle.setText(labelForOmniAction(id));
+            tvTitle.setTextSize(12f);
+            tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+            tvTitle.setMaxLines(2);
+
+            TextView tvBadge = new TextView(this);
+            tvBadge.setTag("badge");
+            tvBadge.setTextSize(10f);
+            tvBadge.setTypeface(null, android.graphics.Typeface.BOLD);
+            tvBadge.setPadding(Math.round(6 * density), 0, 0, 0);
+
+            card.addView(iv);
+            card.addView(tvTitle);
+            card.addView(tvBadge);
+
+            card.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                handleWearOmniAction(id);
+            });
+            boundOmniContainer.addView(card);
+        }
+        refreshOmniTvStatusViews(app.getBridgeClient().getLiveState());
+    }
+
+    private void refreshOmniTvStatusViews(WatchBridgeClient.LiveWatchState st) {
+        if (st == null) return;
+        if (boundOmniStatus != null) {
+            if (st.omniReachable) {
+                boundOmniStatus.setBackgroundResource(R.drawable.bg_wear_pill_connected);
+                boundOmniStatus.setTextColor(Color.parseColor("#A7F3D0"));
+                boundOmniStatus.setText(getString(R.string.omni_status_fmt,
+                        st.omniDimmerPct, getString(st.omniDimmerOn ? R.string.omni_on : R.string.omni_off)));
+            } else {
+                boundOmniStatus.setBackgroundResource(R.drawable.bg_wear_pill_disconnected);
+                boundOmniStatus.setTextColor(Color.parseColor("#9AA6B8"));
+                boundOmniStatus.setText(R.string.omni_status_offline);
+            }
+        }
+        if (boundOmniContainer == null) return;
+        for (int i = 0; i < boundOmniContainer.getChildCount(); i++) {
+            View child = boundOmniContainer.getChildAt(i);
+            Object tag = child.getTag();
+            if (!(tag instanceof String)) continue;
+            String id = (String) tag;
+            boolean isHero = WearLayoutConfig.OMNI_CYCLE_BRIGHTNESS.equals(id)
+                    || WearLayoutConfig.OMNI_BRIGHTNESS_SLIDER.equals(id);
+            boolean active = isOmniActionActive(id, st);
+            child.setBackgroundResource((active || (isHero && st.omniReachable))
+                    ? R.drawable.bg_wear_omni_card_active
+                    : R.drawable.bg_wear_omni_card);
+            if (child instanceof LinearLayout && ((LinearLayout) child).getChildCount() >= 3) {
+                ImageView iv = (ImageView) ((LinearLayout) child).getChildAt(0);
+                TextView tvTitle = (TextView) ((LinearLayout) child).getChildAt(1);
+                TextView tvBadge = (TextView) ((LinearLayout) child).getChildAt(2);
+                if (WearLayoutConfig.OMNI_FIND_REMOTE.equals(id)) {
+                    iv.setImageResource(active ? R.drawable.ic_stop : R.drawable.ic_find_remote);
+                }
+                int fg = (active || isHero) ? Color.parseColor("#C6EEFF") : Color.parseColor("#F3F6FA");
+                tvTitle.setTextColor(fg);
+                ImageViewCompat.setImageTintList(iv, ColorStateList.valueOf(
+                        (active || isHero) ? Color.parseColor("#56CCF2") : Color.parseColor("#9AA6B8")));
+                String badge = badgeForOmniAction(id, st);
+                tvBadge.setVisibility(badge.isEmpty() ? View.GONE : View.VISIBLE);
+                tvBadge.setText(badge);
+                tvBadge.setTextColor(active ? Color.parseColor("#34D399") : Color.parseColor("#9AA6B8"));
+            }
+        }
+    }
+
+    private void handleWearOmniAction(String id) {
+        if (id == null) return;
+        switch (id) {
+            case WearLayoutConfig.OMNI_BRIGHTNESS_SLIDER:
+                showWearBrightnessSliderDialog();
+                return;
+            case WearLayoutConfig.OMNI_SLEEP_TIMER:
+                showWearSleepTimerDialog();
+                return;
+            default:
+                break;
+        }
+        String action = remoteActionForWearOmni(id);
+        if (action == null) return;
+        app.getBridgeClient().sendOmniAction(action);
+        Toast.makeText(this, getString(R.string.omni_sent_fmt, getString(labelForOmniAction(id))),
+                Toast.LENGTH_SHORT).show();
+    }
+
+    private void showWearBrightnessSliderDialog() {
+        if (activeBrightnessDialog != null && activeBrightnessDialog.isShowing()) {
+            refreshBrightnessDialogViews(app.getBridgeClient().getLiveState());
+            return;
+        }
+        View view = LayoutInflater.from(this).inflate(R.layout.dialog_wear_brightness, null);
+        dlgBrightPct = view.findViewById(R.id.tvWearDlgBrightPct);
+        dlgDimmerToggle = view.findViewById(R.id.btnWearDlgDimmerToggle);
+        dlgSeek = view.findViewById(R.id.seekWearBrightness);
+        dlgCycle = view.findViewById(R.id.btnWearDlgCycle);
+        dlgMode = view.findViewById(R.id.btnWearDlgMode);
+        dlgPresets = view.findViewById(R.id.containerWearDlgPresets);
+
+        dlgDimmerToggle.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            app.getBridgeClient().sendOmniAction("toggle_dimmer");
+        });
+        dlgCycle.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            app.getBridgeClient().sendOmniAction("cycle_brightness");
+        });
+        view.findViewById(R.id.btnWearDlgMinus).setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            stepDialogBrightness(-5);
+        });
+        view.findViewById(R.id.btnWearDlgPlus).setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            stepDialogBrightness(5);
+        });
+        dlgMode.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            int cur = app.getBridgeClient().getLiveState().omniBrightnessMode;
+            int next = (cur + 1) % 3;
+            app.getBridgeClient().setOmniBrightness(-1, null, next, true);
+        });
+
+        dlgSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (!fromUser || updatingDlgSeek) return;
+                dlgBrightPct.setText(getString(R.string.omni_brightness_hud_fmt, progress));
+                scheduleDialogBrightnessSend(progress);
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {}
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(view)
+                .create();
+        dialog.setOnDismissListener(d -> {
+            activeBrightnessDialog = null;
+            dlgBrightPct = null;
+            dlgDimmerToggle = null;
+            dlgSeek = null;
+            dlgCycle = null;
+            dlgMode = null;
+            dlgPresets = null;
+        });
+        activeBrightnessDialog = dialog;
+        dialog.show();
+
+        if (dialog.getWindow() != null) {
+            View decor = dialog.getWindow().getDecorView();
+            decor.setFocusableInTouchMode(true);
+            decor.requestFocus();
+            decor.setOnGenericMotionListener((v, event) -> {
+                if (event.getAction() == MotionEvent.ACTION_SCROLL
+                        && event.isFromSource(InputDeviceCompat.SOURCE_ROTARY_ENCODER)) {
+                    float delta = -event.getAxisValue(MotionEventCompat.AXIS_SCROLL);
+                    long now = System.currentTimeMillis();
+                    if (Math.abs(delta) > 0.05f && now - lastRotaryStepMs >= 90L) {
+                        lastRotaryStepMs = now;
+                        stepDialogBrightness(delta > 0 ? 5 : -5);
+                        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                    }
+                    return true;
+                }
+                return false;
+            });
+        }
+
+        refreshBrightnessDialogViews(app.getBridgeClient().getLiveState());
+        app.getBridgeClient().requestOmniState();
+    }
+
+    private void stepDialogBrightness(int delta) {
+        if (dlgSeek == null) return;
+        int next = Math.max(0, Math.min(100, dlgSeek.getProgress() + delta));
+        updatingDlgSeek = true;
+        dlgSeek.setProgress(next);
+        updatingDlgSeek = false;
+        if (dlgBrightPct != null) {
+            dlgBrightPct.setText(getString(R.string.omni_brightness_hud_fmt, next));
+        }
+        scheduleDialogBrightnessSend(next);
+    }
+
+    private void scheduleDialogBrightnessSend(int pct) {
+        if (pendingWatchBrightSend != null) {
+            mainHandler.removeCallbacks(pendingWatchBrightSend);
+        }
+        pendingWatchBrightSend = () -> app.getBridgeClient().setOmniBrightness(pct, true, null, true);
+        mainHandler.postDelayed(pendingWatchBrightSend, 80L);
+    }
+
+    private void refreshBrightnessDialogViews(WatchBridgeClient.LiveWatchState st) {
+        if (activeBrightnessDialog == null || !activeBrightnessDialog.isShowing() || st == null) return;
+        int pct = Math.max(0, Math.min(100, st.omniDimmerPct));
+        if (dlgBrightPct != null) {
+            dlgBrightPct.setText(getString(R.string.omni_brightness_hud_fmt, pct));
+        }
+        if (dlgSeek != null) {
+            updatingDlgSeek = true;
+            dlgSeek.setProgress(pct);
+            updatingDlgSeek = false;
+        }
+        if (dlgDimmerToggle != null) {
+            dlgDimmerToggle.setText(st.omniDimmerOn ? R.string.omni_on : R.string.omni_off);
+            dlgDimmerToggle.setBackgroundResource(st.omniDimmerOn ? R.drawable.bg_wear_pill_blue : R.drawable.bg_wear_pill);
+            dlgDimmerToggle.setTextColor(Color.parseColor(st.omniDimmerOn ? "#041E2B" : "#FFFFFF"));
+        }
+        if (dlgCycle != null) {
+            dlgCycle.setText(getString(R.string.omni_cycle_pct_fmt, pct));
+        }
+        if (dlgMode != null) {
+            int modeRes = st.omniBrightnessMode == 1
+                    ? R.string.omni_mode_system
+                    : (st.omniBrightnessMode == 2 ? R.string.omni_mode_both : R.string.omni_mode_dimmer);
+            dlgMode.setText(modeRes);
+        }
+        if (dlgPresets != null) {
+            dlgPresets.removeAllViews();
+            String levels = st.omniBrightnessLevels != null && !st.omniBrightnessLevels.isEmpty()
+                    ? st.omniBrightnessLevels : "80,50,20";
+            float density = getResources().getDisplayMetrics().density;
+            for (String raw : levels.split(",")) {
+                int val;
+                try {
+                    val = Integer.parseInt(raw.trim());
+                } catch (Exception e) {
+                    continue;
+                }
+                if (val < 1 || val > 100) continue;
+                TextView pill = new TextView(this);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(28 * density));
+                lp.setMarginEnd(Math.round(5 * density));
+                pill.setLayoutParams(lp);
+                pill.setPadding(Math.round(10 * density), 0, Math.round(10 * density), 0);
+                pill.setGravity(android.view.Gravity.CENTER);
+                pill.setText(val + "%");
+                pill.setTextSize(11f);
+                pill.setTypeface(null, android.graphics.Typeface.BOLD);
+                pill.setBackgroundResource(val == pct ? R.drawable.bg_wear_omni_card_active : R.drawable.bg_wear_omni_card);
+                pill.setTextColor(Color.parseColor(val == pct ? "#C6EEFF" : "#F3F6FA"));
+                pill.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                    app.getBridgeClient().setOmniBrightness(val, true, null, true);
+                });
+                dlgPresets.addView(pill);
+            }
+        }
+    }
+
+    private void showWearSleepTimerDialog() {
+        final int[] mins = {0, 15, 30, 45, 60, 90, 120};
+        String[] labels = new String[mins.length];
+        labels[0] = getString(R.string.omni_sleep_off);
+        for (int i = 1; i < mins.length; i++) {
+            labels[i] = getString(R.string.omni_sleep_min_fmt, mins[i]);
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.omni_sleep_title)
+                .setItems(labels, (d, which) -> {
+                    if (which >= 0 && which < mins.length) {
+                        app.getBridgeClient().setOmniSleepTimer(mins[which]);
+                    }
+                })
+                .show();
+    }
+
+    private static String remoteActionForWearOmni(String id) {
+        switch (id) {
+            case WearLayoutConfig.OMNI_CYCLE_BRIGHTNESS: return "cycle_brightness";
+            case WearLayoutConfig.OMNI_DIMMER: return "toggle_dimmer";
+            case WearLayoutConfig.OMNI_PAUSE_SCREEN_OFF: return "pause_screen_off";
+            case WearLayoutConfig.OMNI_BLACK_SCREEN: return "black_screen";
+            case WearLayoutConfig.OMNI_BLUE_LIGHT: return "toggle_blue_light";
+            case WearLayoutConfig.OMNI_GRAYSCALE: return "toggle_grayscale";
+            case WearLayoutConfig.OMNI_CINE_MODE: return "toggle_cine_mode";
+            case WearLayoutConfig.OMNI_CAPTIONS: return "toggle_subtitles";
+            case WearLayoutConfig.OMNI_CLOCK: return "toggle_clock";
+            case WearLayoutConfig.OMNI_NIGHT_SCHEDULE: return "toggle_night_schedule";
+            case WearLayoutConfig.OMNI_OLED_SAVER: return "toggle_oled_saver";
+            case WearLayoutConfig.OMNI_STILL_WATCHING: return "toggle_still_watching";
+            case WearLayoutConfig.OMNI_VOT: return "toggle_vot";
+            case WearLayoutConfig.OMNI_SPEED: return "toggle_speed";
+            case WearLayoutConfig.OMNI_ADB_WIFI: return "toggle_adb_wifi";
+            case WearLayoutConfig.OMNI_MINDFUL_DELAY: return "toggle_mindful_delay";
+            case WearLayoutConfig.OMNI_AI_SUMMARY: return "open_ai_summary";
+            case WearLayoutConfig.OMNI_TRANSLATE_SCREEN: return "translate_screen";
+            case WearLayoutConfig.OMNI_TV_SLIDER: return "show_brightness_slider";
+            case WearLayoutConfig.OMNI_FIND_REMOTE: return "toggle_find_my_remote";
+            case WearLayoutConfig.OMNI_QUICK_MENU: return "open_quick_menu";
+            default: return null;
+        }
+    }
+
+    private static boolean isOmniActionActive(String id, WatchBridgeClient.LiveWatchState st) {
+        if (!st.omniReachable) return false;
+        switch (id) {
+            case WearLayoutConfig.OMNI_DIMMER: return st.omniDimmerOn;
+            case WearLayoutConfig.OMNI_BLACK_SCREEN: return st.omniBlackScreenOn;
+            case WearLayoutConfig.OMNI_BLUE_LIGHT: return st.omniBlueLightOn;
+            case WearLayoutConfig.OMNI_GRAYSCALE: return st.omniGrayscaleOn;
+            case WearLayoutConfig.OMNI_CINE_MODE: return st.omniCineOn;
+            case WearLayoutConfig.OMNI_CLOCK: return st.omniClockOn;
+            case WearLayoutConfig.OMNI_NIGHT_SCHEDULE: return st.omniNightOn;
+            case WearLayoutConfig.OMNI_OLED_SAVER: return st.omniOledOn;
+            case WearLayoutConfig.OMNI_STILL_WATCHING: return st.omniStillWatchingOn;
+            case WearLayoutConfig.OMNI_VOT: return st.omniVotOn;
+            case WearLayoutConfig.OMNI_ADB_WIFI: return st.omniAdbOn;
+            case WearLayoutConfig.OMNI_MINDFUL_DELAY: return st.omniMindfulOn;
+            case WearLayoutConfig.OMNI_SLEEP_TIMER: return st.omniSleepRemainingSec > 0;
+            case WearLayoutConfig.OMNI_FIND_REMOTE: return st.omniRemoteFinderRinging;
+            default: return false;
+        }
+    }
+
+    private String badgeForOmniAction(String id, WatchBridgeClient.LiveWatchState st) {
+        if (!st.omniReachable) return "";
+        switch (id) {
+            case WearLayoutConfig.OMNI_CYCLE_BRIGHTNESS:
+            case WearLayoutConfig.OMNI_BRIGHTNESS_SLIDER:
+                return st.omniDimmerPct + "%";
+            case WearLayoutConfig.OMNI_SLEEP_TIMER:
+                return st.omniSleepRemainingSec > 0
+                        ? Math.max(1, (st.omniSleepRemainingSec + 59) / 60) + "m"
+                        : getString(R.string.omni_off);
+            case WearLayoutConfig.OMNI_FIND_REMOTE:
+                return st.omniRemoteFinderRinging ? getString(R.string.omni_stop) : "";
+            case WearLayoutConfig.OMNI_DIMMER:
+            case WearLayoutConfig.OMNI_BLACK_SCREEN:
+            case WearLayoutConfig.OMNI_BLUE_LIGHT:
+            case WearLayoutConfig.OMNI_GRAYSCALE:
+            case WearLayoutConfig.OMNI_CINE_MODE:
+            case WearLayoutConfig.OMNI_CLOCK:
+            case WearLayoutConfig.OMNI_NIGHT_SCHEDULE:
+            case WearLayoutConfig.OMNI_OLED_SAVER:
+            case WearLayoutConfig.OMNI_STILL_WATCHING:
+            case WearLayoutConfig.OMNI_VOT:
+            case WearLayoutConfig.OMNI_ADB_WIFI:
+            case WearLayoutConfig.OMNI_MINDFUL_DELAY:
+                return getString(isOmniActionActive(id, st) ? R.string.omni_on : R.string.omni_off);
+            default:
+                return "";
+        }
+    }
+
+    private static int iconForOmniAction(String id) {
+        switch (id) {
+            case WearLayoutConfig.OMNI_CYCLE_BRIGHTNESS:
+            case WearLayoutConfig.OMNI_BRIGHTNESS_SLIDER:
+            case WearLayoutConfig.OMNI_DIMMER:
+                return R.drawable.ic_brightness;
+            case WearLayoutConfig.OMNI_PAUSE_SCREEN_OFF:
+                return R.drawable.ic_play_pause;
+            case WearLayoutConfig.OMNI_BLACK_SCREEN:
+                return R.drawable.ic_power;
+            case WearLayoutConfig.OMNI_BLUE_LIGHT:
+            case WearLayoutConfig.OMNI_NIGHT_SCHEDULE:
+            case WearLayoutConfig.OMNI_OLED_SAVER:
+            case WearLayoutConfig.OMNI_SLEEP_TIMER:
+            case WearLayoutConfig.OMNI_MINDFUL_DELAY:
+                return R.drawable.ic_sleep;
+            case WearLayoutConfig.OMNI_GRAYSCALE:
+            case WearLayoutConfig.OMNI_TV_SLIDER:
+                return R.drawable.ic_tune;
+            case WearLayoutConfig.OMNI_CINE_MODE:
+            case WearLayoutConfig.OMNI_STILL_WATCHING:
+                return R.drawable.ic_tv;
+            case WearLayoutConfig.OMNI_CAPTIONS:
+                return R.drawable.ic_captions;
+            case WearLayoutConfig.OMNI_CLOCK:
+                return R.drawable.ic_info;
+            case WearLayoutConfig.OMNI_VOT:
+                return R.drawable.ic_mic;
+            case WearLayoutConfig.OMNI_SPEED:
+                return R.drawable.ic_fast_forward;
+            case WearLayoutConfig.OMNI_ADB_WIFI:
+                return R.drawable.ic_watch;
+            case WearLayoutConfig.OMNI_FIND_REMOTE:
+                return R.drawable.ic_find_remote;
+            case WearLayoutConfig.OMNI_AI_SUMMARY:
+                return R.drawable.ic_ai_spark;
+            case WearLayoutConfig.OMNI_TRANSLATE_SCREEN:
+                return R.drawable.ic_translate;
+            case WearLayoutConfig.OMNI_QUICK_MENU:
+            default:
+                return R.drawable.ic_grid_actions;
+        }
+    }
+
+    private static int labelForOmniAction(String id) {
+        switch (id) {
+            case WearLayoutConfig.OMNI_CYCLE_BRIGHTNESS: return R.string.omni_cycle_btn;
+            case WearLayoutConfig.OMNI_BRIGHTNESS_SLIDER: return R.string.omni_btn_slider;
+            case WearLayoutConfig.OMNI_DIMMER: return R.string.omni_btn_dimmer;
+            case WearLayoutConfig.OMNI_PAUSE_SCREEN_OFF: return R.string.omni_btn_pause_screen_off;
+            case WearLayoutConfig.OMNI_BLACK_SCREEN: return R.string.omni_btn_black_screen;
+            case WearLayoutConfig.OMNI_BLUE_LIGHT: return R.string.omni_btn_blue_light;
+            case WearLayoutConfig.OMNI_GRAYSCALE: return R.string.omni_btn_grayscale;
+            case WearLayoutConfig.OMNI_CINE_MODE: return R.string.omni_btn_cine;
+            case WearLayoutConfig.OMNI_CAPTIONS: return R.string.omni_btn_captions;
+            case WearLayoutConfig.OMNI_CLOCK: return R.string.omni_btn_clock;
+            case WearLayoutConfig.OMNI_NIGHT_SCHEDULE: return R.string.omni_btn_night;
+            case WearLayoutConfig.OMNI_OLED_SAVER: return R.string.omni_btn_oled;
+            case WearLayoutConfig.OMNI_STILL_WATCHING: return R.string.omni_btn_still_watching;
+            case WearLayoutConfig.OMNI_VOT: return R.string.omni_btn_vot;
+            case WearLayoutConfig.OMNI_SPEED: return R.string.omni_btn_speed;
+            case WearLayoutConfig.OMNI_SLEEP_TIMER: return R.string.omni_btn_sleep;
+            case WearLayoutConfig.OMNI_ADB_WIFI: return R.string.omni_btn_adb;
+            case WearLayoutConfig.OMNI_MINDFUL_DELAY: return R.string.omni_btn_mindful;
+            case WearLayoutConfig.OMNI_AI_SUMMARY: return R.string.omni_btn_ai;
+            case WearLayoutConfig.OMNI_TRANSLATE_SCREEN: return R.string.omni_btn_translate;
+            case WearLayoutConfig.OMNI_TV_SLIDER: return R.string.omni_btn_tv_slider;
+            case WearLayoutConfig.OMNI_FIND_REMOTE: return R.string.omni_btn_find_remote;
+            case WearLayoutConfig.OMNI_QUICK_MENU: return R.string.omni_btn_quick_menu;
+            default: return R.string.omni_cycle_btn;
         }
     }
 

@@ -1,5 +1,7 @@
 package com.nitsutech.casthub.ui;
 
+import android.app.Dialog;
+import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
@@ -10,10 +12,12 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -41,9 +45,11 @@ public class TvsManagerBottomSheet extends BottomSheetDialogFragment
 
     private TextView tvSavedEmpty;
     private TextView tvSavedReorderHint;
+    private MaterialButton btnToggleReorderTvs;
     private RecyclerView rvSavedTvs;
     private SavedTvAdapter savedTvAdapter;
     private ItemTouchHelper itemTouchHelper;
+    private boolean reorderMode;
     private TextView tvDiscoveredStatus;
     private LinearLayout containerDiscovered;
 
@@ -67,10 +73,12 @@ public class TvsManagerBottomSheet extends BottomSheetDialogFragment
 
         tvSavedEmpty = view.findViewById(R.id.tvSavedEmpty);
         tvSavedReorderHint = view.findViewById(R.id.tvSavedReorderHint);
+        btnToggleReorderTvs = view.findViewById(R.id.btnToggleReorderTvs);
         rvSavedTvs = view.findViewById(R.id.rvSavedTvs);
         tvDiscoveredStatus = view.findViewById(R.id.tvDiscoveredStatus);
         containerDiscovered = view.findViewById(R.id.containerDiscoveredTvs);
 
+        btnToggleReorderTvs.setOnClickListener(v -> setReorderMode(!reorderMode));
         setupSavedTvsRecyclerView();
 
         TextInputEditText etManualName = view.findViewById(R.id.etManualName);
@@ -121,6 +129,11 @@ public class TvsManagerBottomSheet extends BottomSheetDialogFragment
             }
 
             @Override
+            public void onOmniTvClicked(TvProfile tv) {
+                OmniTvLinkHelper.showLinkDialog(requireContext(), app, tv, updated -> renderSavedTvs());
+            }
+
+            @Override
             public void onRepairClicked(TvProfile tv) {
                 launchPairing(tv.getId(), tv.getName(), tv.getMdnsServiceName(),
                         tv.getHost(), tv.getPairingPort());
@@ -138,8 +151,15 @@ public class TvsManagerBottomSheet extends BottomSheetDialogFragment
 
             @Override
             public void onStartDrag(RecyclerView.ViewHolder holder) {
-                if (itemTouchHelper != null) {
+                if (itemTouchHelper != null && reorderMode) {
                     itemTouchHelper.startDrag(holder);
+                }
+            }
+
+            @Override
+            public void onOrderChanged(List<String> orderedIds) {
+                if (app.getProfileStore().reorderSavedTvs(orderedIds) && listener != null) {
+                    listener.onTvsChanged(null);
                 }
             }
         });
@@ -151,7 +171,7 @@ public class TvsManagerBottomSheet extends BottomSheetDialogFragment
 
             @Override
             public boolean isLongPressDragEnabled() {
-                return true;
+                return reorderMode;
             }
 
             @Override
@@ -253,10 +273,36 @@ public class TvsManagerBottomSheet extends BottomSheetDialogFragment
         }
     }
 
+    private void setReorderMode(boolean active) {
+        reorderMode = active;
+        if (savedTvAdapter != null) {
+            savedTvAdapter.setReorderMode(active);
+        }
+        if (tvSavedReorderHint != null) {
+            tvSavedReorderHint.setVisibility(active ? View.VISIBLE : View.GONE);
+        }
+        if (btnToggleReorderTvs != null && isAdded()) {
+            btnToggleReorderTvs.setText(active ? R.string.action_done : R.string.action_reorder_tvs);
+            btnToggleReorderTvs.setBackgroundTintList(ColorStateList.valueOf(ContextCompat.getColor(
+                    requireContext(),
+                    active ? R.color.ch_primary_container : R.color.ch_surface_elevated)));
+        }
+        Dialog dialog = getDialog();
+        if (dialog instanceof BottomSheetDialog) {
+            ((BottomSheetDialog) dialog).getBehavior().setDraggable(!active);
+        }
+    }
+
     private void renderSavedTvs() {
         List<TvProfile> saved = app.getProfileStore().getSavedTvs();
         tvSavedEmpty.setVisibility(saved.isEmpty() ? View.VISIBLE : View.GONE);
-        tvSavedReorderHint.setVisibility(saved.size() > 1 ? View.VISIBLE : View.GONE);
+        boolean canReorder = saved.size() > 1;
+        btnToggleReorderTvs.setVisibility(canReorder ? View.VISIBLE : View.GONE);
+        if (!canReorder && reorderMode) {
+            setReorderMode(false);
+        } else {
+            tvSavedReorderHint.setVisibility(reorderMode && canReorder ? View.VISIBLE : View.GONE);
+        }
         savedTvAdapter.setItems(saved);
     }
 

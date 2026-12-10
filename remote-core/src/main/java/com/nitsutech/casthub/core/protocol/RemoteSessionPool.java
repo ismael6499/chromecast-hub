@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -24,6 +25,7 @@ public final class RemoteSessionPool implements RemoteSession.Listener {
     private final TvCertificateManager certManager;
     private final Map<String, RemoteSession> sessions = new ConcurrentHashMap<>();
     private final ExecutorService batchExecutor = Executors.newCachedThreadPool();
+    private final CopyOnWriteArraySet<RemoteSession.Listener> observers = new CopyOnWriteArraySet<>();
     private volatile RemoteSession.Listener externalListener;
 
     public RemoteSessionPool(TvCertificateManager certManager) {
@@ -32,6 +34,18 @@ public final class RemoteSessionPool implements RemoteSession.Listener {
 
     public void setListener(RemoteSession.Listener listener) {
         this.externalListener = listener;
+    }
+
+    public void addListener(RemoteSession.Listener listener) {
+        if (listener != null) {
+            observers.add(listener);
+        }
+    }
+
+    public void removeListener(RemoteSession.Listener listener) {
+        if (listener != null) {
+            observers.remove(listener);
+        }
     }
 
     public RemoteSession getOrCreateSession(TvProfile profile) {
@@ -137,6 +151,9 @@ public final class RemoteSessionPool implements RemoteSession.Listener {
         if (l != null) {
             l.onStateChanged(tvId, state, errorMessage);
         }
+        for (RemoteSession.Listener observer : observers) {
+            observer.onStateChanged(tvId, state, errorMessage);
+        }
     }
 
     @Override
@@ -144,6 +161,9 @@ public final class RemoteSessionPool implements RemoteSession.Listener {
         RemoteSession.Listener l = externalListener;
         if (l != null) {
             l.onLiveStatusChanged(tvId, status);
+        }
+        for (RemoteSession.Listener observer : observers) {
+            observer.onLiveStatusChanged(tvId, status);
         }
     }
 }

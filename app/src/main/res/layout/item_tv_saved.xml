@@ -28,6 +28,7 @@
                 android:layout_marginEnd="8dp"
                 android:contentDescription="@string/cd_drag_reorder"
                 android:src="@drawable/ic_drag_handle"
+                android:visibility="gone"
                 app:tint="@color/ch_text_secondary" />
 
             <LinearLayout
@@ -51,6 +52,36 @@
                     android:textColor="@color/ch_text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/btnSavedMoveUp"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_move_up"
+                android:src="@drawable/ic_arrow_up"
+                android:visibility="gone"
+                app:tint="@color/ch_primary" />
+
+            <ImageButton
+                android:id="@+id/btnSavedMoveDown"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_move_down"
+                android:src="@drawable/ic_arrow_down"
+                android:visibility="gone"
+                app:tint="@color/ch_primary" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSavedOmniTv"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:minWidth="0dp"
+                android:paddingHorizontal="8dp"
+                android:text="@string/action_omnitv_link"
+                android:textSize="12sp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnSavedRepair"

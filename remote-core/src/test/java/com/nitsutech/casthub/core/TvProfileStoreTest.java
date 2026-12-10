@@ -80,5 +80,24 @@ public class TvProfileStoreTest {
         TvProfileStore reopened3 = new TvProfileStore(dataDir, certManager);
         assertEquals("tv3", reopened3.getSavedTvs().get(0).getId());
         assertEquals("tv1", reopened3.getSavedTvs().get(1).getId());
+
+        // Default SmartTube shortcut seeded and respects explicit deletion
+        assertTrue(reopened3.getShortcuts().stream().anyMatch(s -> "smarttube".equals(s.getId())));
+        assertTrue(reopened3.deleteShortcut("smarttube"));
+        TvProfileStore reopened4 = new TvProfileStore(dataDir, certManager);
+        assertFalse(reopened4.getShortcuts().stream().anyMatch(s -> "smarttube".equals(s.getId())));
+
+        // Schema v3 -> v4 migration preserves pad mode and seeds PAGE_OMNITV & omniButtons
+        WearLayoutConfig legacy = new WearLayoutConfig();
+        legacy.setSchemaVersion(3);
+        legacy.setPrimaryPadMode(WearLayoutConfig.PAD_TOUCHPAD);
+        assertTrue(legacy.migrateToLatest());
+        assertEquals(WearLayoutConfig.CURRENT_SCHEMA_VERSION, legacy.getSchemaVersion());
+        assertEquals(WearLayoutConfig.PAD_TOUCHPAD, legacy.getPrimaryPadMode());
+        assertTrue(legacy.getEnabledPages().contains(WearLayoutConfig.PAGE_OMNITV));
+        assertTrue(legacy.getEnabledOmniButtons().contains(WearLayoutConfig.OMNI_CYCLE_BRIGHTNESS));
+        assertTrue(legacy.getEnabledOmniButtons().contains(WearLayoutConfig.OMNI_PAUSE_SCREEN_OFF));
+        assertTrue(legacy.getEnabledOmniButtons().contains(WearLayoutConfig.OMNI_BLACK_SCREEN));
+        assertTrue(legacy.getEnabledOmniButtons().contains(WearLayoutConfig.OMNI_FIND_REMOTE));
     }
 }

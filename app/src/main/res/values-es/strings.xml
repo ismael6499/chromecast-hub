@@ -191,4 +191,574 @@
     <string name="cd_move_down">Bajar</string>
     <string name="cd_drag_reorder">Arrastrar para reordenar</string>
     <string name="hint_drag_reorder_tvs">Mantené presionada o arrastrá una TV para reordenar</string>
+    <string name="action_reorder_tvs">Ordenar</string>
+    <string name="action_done">Listo</string>
+    <string name="cd_toggle_reorder_tvs">Activar o desactivar orden de TVs</string>
+    <string name="hint_reorder_tvs_active">Usá las flechas o arrastrá para reordenar tus TVs</string>
+    <string name="cd_pad_size">Personalizar tamaño de Cruceta y Panel</string>
+    <string name="vol_rocker_label">VOL</string>
+    <string name="vol_rocker_empty">--</string>
+    <string name="vol_rocker_muted">SIL</string>
+    <string name="sheet_pad_size_title">Tamaño del control</string>
+    <string name="sheet_pad_size_subtitle">Ajustá el alto y opcionalmente el ancho del Panel y la Cruceta</string>
+    <string name="action_reset">Restablecer</string>
+    <string name="pad_target_touchpad">Panel / Mouse</string>
+    <string name="label_pad_vertical_size">Tamaño vertical</string>
+    <string name="label_pad_custom_horizontal">Tamaño horizontal personalizado</string>
+    <string name="label_pad_horizontal_size">Tamaño horizontal</string>
+    <string name="pad_dp_placeholder">286 dp</string>
+    <string name="pad_pct_placeholder">100%</string>
+    <string name="pad_dp_format">%1$d dp</string>
+    <string name="pad_pct_format">%1$d%%</string>
+    <string name="pad_target_buttons">Botones</string>
+    <string name="label_startup_pad_mode">Pad al abrir</string>
+    <string name="startup_mode_last">Último usado</string>
+    <string name="hint_reorder_remote_buttons">Mantené y arrastrá o tocá dos botones para intercambiarlos</string>
+    <string name="label_volume_side">Posición de barra de volumen</string>
+    <string name="side_left">Izquierda</string>
+    <string name="side_right">Derecha</string>
+    <string name="slot_back">Atrás</string>
+    <string name="slot_home">Inicio</string>
+    <string name="slot_search">Buscar</string>
+    <string name="slot_power">Apagar</string>
+    <string name="slot_rewind">Retr.</string>
+    <string name="slot_play_pause">Play</string>
+    <string name="slot_forward">Adel.</string>
+    <string name="slot_mute">Silencio</string>
+
+    <!-- Extra Actions Keypad & OmniTV -->
+    <string name="cd_extra_actions">Acciones extra y controles de OmniTV</string>
+    <string name="action_extra_controls">Extra y OmniTV</string>
+    <string name="sheet_extra_title">Controles Extra y OmniTV</string>
+    <string name="omnitv_status_not_linked">OmniTV sin vincular — tocá para configurar token</string>
+    <string name="omnitv_status_connecting">Conectando con OmniTV (%1$s:%2$d)…</string>
+    <string name="omnitv_status_connected">OmniTV conectado · %1$s:%2$d</string>
+    <string name="omnitv_status_auth_error">Token OmniTV rechazado (401) — tocá para corregir</string>
+    <string name="omnitv_status_unreachable">OmniTV no responde en %1$s:%2$d</string>
+    <string name="cd_omnitv_link">Vincular token de OmniTV</string>
+    <string name="cd_omnitv_config">Configurar ajustes de OmniTV</string>
+    <string name="action_edit">Editar</string>
+    <string name="omnitv_brightness_label">Brillo / Dimmer</string>
+    <string name="omnitv_blue_light_label">Filtro Luz Azul</string>
+    <string name="omnitv_pct_placeholder">50%</string>
+    <string name="status_on_short">ON</string>
+    <string name="status_off_short">OFF</string>
+    <string name="omnitv_ai_query_hint">Preguntar a la IA de YouTube / SmartTube…</string>
+    <string name="cd_send_ai_query">Enviar pregunta a la IA de OmniTV</string>
+    <string name="extra_edit_hint">Arrastrá o usá flechas para ordenar; switches para mostrar/ocultar</string>
+    <string name="extra_placement_label">Ubicación del botón Extra</string>
+    <string name="extra_place_pad_row">Fila Pad</string>
+    <string name="extra_place_top_bar">Arriba</string>
+    <string name="extra_place_bottom">Debajo</string>
+    <string name="extra_toggle_brightness_slider">Mostrar slider de Brillo en vivo</string>
+    <string name="extra_toggle_blue_light_slider">Mostrar slider de Luz Azul en vivo</string>
+    <string name="extra_toggle_ai_quick_bar">Mostrar barra rápida de IA</string>
+    <string name="extra_source_remote">Remote v2</string>
+    <string name="extra_source_omnitv">OmniTV</string>
+    <string name="extra_source_hybrid">Remote v2 + OmniTV</string>
+    <string name="extra_captions_hint">Mantener: YT / Omni</string>
+    <string name="extra_msg_captions_remote">Subtítulos enviados (Remote v2)</string>
+    <string name="extra_msg_captions_omnitv_ui">Botón CC presionado vía OmniTV</string>
+    <string name="extra_msg_captions_omnitv_key">Fallback CC enviado vía OmniTV</string>
+    <string name="extra_msg_omni_required">Vinculá el token de OmniTV primero para usar esta función</string>
+    <string name="extra_msg_ai_sent">Consulta enviada al Asistente IA de OmniTV</string>
+    <string name="extra_msg_sleep_timer_set">Temporizador fijado en %1$d min</string>
+    <string name="extra_msg_sleep_timer_off">Temporizador cancelado</string>
+    <string name="extra_sleep_picker_title">Temporizador OmniTV</string>
+    <string name="extra_sleep_off">Apagar Temporizador</string>
+    <string name="extra_sleep_min_fmt">%1$d minutos</string>
+
+    <!-- Extra Action Labels -->
+    <string name="extra_act_captions">Subtítulos (CC)</string>
+    <string name="extra_act_omnitv_captions">OmniTV CC</string>
+    <string name="extra_act_stop">Detener</string>
+    <string name="extra_act_prev_track">Anterior</string>
+    <string name="extra_act_next_track">Siguiente</string>
+    <string name="extra_act_tv_input">Entrada TV</string>
+    <string name="extra_act_info">Info</string>
+    <string name="extra_act_settings">Ajustes TV</string>
+    <string name="extra_act_sleep_key">Suspender</string>
+    <string name="extra_act_wakeup_key">Despertar</string>
+    <string name="extra_act_omni_dimmer">Dimmer</string>
+    <string name="extra_act_omni_cycle_brightness">Ciclar Brillo</string>
+    <string name="extra_act_omni_brightness_slider">Slider TV</string>
+    <string name="extra_act_omni_blue_light">Luz Azul</string>
+    <string name="extra_act_omni_grayscale">Escala Grises</string>
+    <string name="extra_act_omni_cine">Modo Cine</string>
+    <string name="extra_act_omni_black_screen">Apagar Pant.</string>
+    <string name="extra_act_omni_pause_screen_off">Pausa y Apag.</string>
+    <string name="extra_act_omni_clock">Reloj</string>
+    <string name="extra_act_omni_oled_saver">Protector OLED</string>
+    <string name="extra_act_omni_night_schedule">Horario Noche</string>
+    <string name="extra_act_omni_still_watching">¿Sigues ahí?</string>
+    <string name="extra_act_omni_sleep_timer">Sleep Timer</string>
+    <string name="extra_act_omni_ai_summary">Chat IA Video</string>
+    <string name="extra_act_omni_translate_screen">Traducir Pant.</string>
+    <string name="extra_act_omni_text_translator">Comentarios IA</string>
+    <string name="extra_act_omni_vot">Doblaje VOT</string>
+    <string name="extra_act_omni_frame_prev">Cuadro -1</string>
+    <string name="extra_act_omni_frame_next">Cuadro +1</string>
+    <string name="extra_act_omni_speed">Velocidad 2x</string>
+    <string name="extra_act_omni_adb_wifi">ADB Wi-Fi</string>
+    <string name="extra_act_omni_find_remote">Localizar control</string>
+    <string name="extra_act_omni_quick_menu">Menú Omni</string>
+    <string name="extra_act_omni_system_info">Info Sistema</string>
+    <string name="extra_act_omni_bt_settings">Bluetooth</string>
+    <string name="extra_act_omni_dev_options">Opc. Desarr.</string>
+    <string name="extra_act_omni_reboot">Reiniciar TV</string>
+
+    <!-- OmniTV Link & Remote Config -->
+    <string name="action_omnitv_link">OmniTV</string>
+    <string name="omnitv_link_title">Vincular OmniTV (%1$s)</string>
+    <string name="omnitv_link_host_hint">IP OmniTV (vacío = IP de TV %1$s)</string>
+    <string name="omnitv_link_port_hint">Puerto HTTP (default 8788)</string>
+    <string name="omnitv_link_token_hint">Token de Seguridad (X-OmniTV-Token)</string>
+    <string name="omnitv_link_test">Probar Conexión</string>
+    <string name="omnitv_link_testing">Probando conexión con OmniTV…</string>
+    <string name="omnitv_link_test_ok">Conectado a OmniTV (%1$s)</string>
+    <string name="omnitv_link_saved">Ajustes de OmniTV guardados</string>
+    <string name="sheet_omnitv_config_title">Ajustes Remotos de OmniTV</string>
+    <string name="sheet_omnitv_config_loading">Cargando configuración desde la TV…</string>
+    <string name="sheet_omnitv_config_loaded">Conectado a %1$s</string>
+    <string name="sheet_omnitv_config_saved">Configuración de OmniTV actualizada</string>
+    <string name="omnitv_cfg_brightness_section">Brillo y Niveles</string>
+    <string name="omnitv_mode_dimmer">Dimmer</string>
+    <string name="omnitv_mode_system">Sistema</string>
+    <string name="omnitv_mode_both">Ambos</string>
+    <string name="omnitv_cfg_levels_hint">Niveles al ciclar (ej. 80,50,20)</string>
+    <string name="omnitv_cfg_auto_brightness">Horarios de Brillo Automático</string>
+    <string name="omnitv_cfg_night_section">Horario Nocturno</string>
+    <string name="omnitv_cfg_night_enabled">Activar Horario Nocturno</string>
+    <string name="omnitv_cfg_night_start">Hora inicio (0-23)</string>
+    <string name="omnitv_cfg_night_end">Hora fin (0-23)</string>
+    <string name="omnitv_cfg_protection_section">OLED y Protección Visual</string>
+    <string name="omnitv_cfg_oled_enabled">Protector OLED (Anti-Burn-In)</string>
+    <string name="omnitv_cfg_oled_minutes">Minutos de inactividad OLED</string>
+    <string name="omnitv_cfg_still_watching">Aviso ¿Sigues viendo?</string>
+    <string name="omnitv_cfg_mindful_delay">Espera Consciente al abrir apps</string>
+    <string name="omnitv_cfg_ai_vot_section">Asistente IA y Doblaje VOT</string>
+    <string name="omnitv_cfg_vot_enabled">Activar Subtítulos / Doblaje VOT</string>
+    <string name="omnitv_ai_gemini">Gemini Directo</string>
+    <string name="omnitv_ai_openrouter">OpenRouter</string>
+    <string name="omnitv_cfg_ai_model_hint">Modelo de IA</string>
+    <string name="omnitv_tab_brightness">Brillo y OSD</string>
+    <string name="omnitv_tab_still_watching">¿Sigues viendo?</string>
+    <string name="omnitv_tab_night_sleep">Noche, OLED y Sueño</string>
+    <string name="omnitv_tab_cine_clock">Cine, Reloj y Pausa</string>
+    <string name="omnitv_tab_mindful">Espera Consciente</string>
+    <string name="omnitv_tab_ai_vot">IA, Traductor y VOT</string>
+    <string name="omnitv_tab_buttons">Botones y Combos</string>
+    <string name="omnitv_cfg_lang_label">Idioma de OmniTV en la TV</string>
+    <string name="omnitv_cfg_api_key_set">Clave guardada en TV (dejar vacía para conservar)</string>
+    <string name="omnitv_cfg_api_key_unset">Sin configurar todavía</string>
+    <string name="omnitv_test_sent">Prueba ejecutada en la TV</string>
+    <string name="omnitv_sessions_cleared">Sesiones autorizadas borradas</string>
+    <string name="omnitv_cfg_dimmer_pct">Brillo del dimmer (%)</string>
+    <string name="omnitv_cfg_day_reset_enabled">Restablecer dimmer/grises de día</string>
+    <string name="omnitv_cfg_day_reset_start">Hora inicio día (0-23)</string>
+    <string name="omnitv_cfg_day_reset_end">Hora fin día (0-23)</string>
+    <string name="omnitv_cfg_hud_section">Cartel HUD de Brillo</string>
+    <string name="omnitv_cfg_hud_format">Formato del texto HUD</string>
+    <string name="omnitv_cfg_hud_text_color">Color del texto HUD</string>
+    <string name="omnitv_cfg_hud_bg_color">Color del fondo HUD</string>
+    <string name="omnitv_cfg_hud_bg_alpha">Opacidad fondo HUD (%)</string>
+    <string name="omnitv_cfg_hud_text_alpha">Opacidad texto HUD (%)</string>
+    <string name="omnitv_cfg_hud_pos">Posición en pantalla HUD</string>
+    <string name="omnitv_cfg_hud_size">Tamaño de texto HUD (sp)</string>
+    <string name="omnitv_cfg_hud_pad">Relleno interno HUD (dp)</string>
+    <string name="omnitv_cfg_hud_x">Margen horizontal X (dp)</string>
+    <string name="omnitv_cfg_hud_y">Margen vertical Y (dp)</string>
+    <string name="omnitv_cfg_hud_duration">Duración visible HUD (ms)</string>
+    <string name="omnitv_btn_test_hud">Probar HUD en TV</string>
+    <string name="omnitv_cfg_slider_section">Slider Rápido de Brillo</string>
+    <string name="omnitv_cfg_slider_orient">Orientación del slider</string>
+    <string name="omnitv_cfg_slider_step">Salto por clic D-Pad</string>
+    <string name="omnitv_cfg_slider_perp">Acción D-Pad perpendicular</string>
+    <string name="omnitv_cfg_slider_pos">Posición del slider</string>
+    <string name="omnitv_cfg_slider_timeout">Tiempo antes de ocultarse</string>
+    <string name="omnitv_cfg_auto_sched_section">Reglas de Brillo Automático</string>
+    <string name="omnitv_btn_add_rule">Agregar Regla Horaria</string>
+    <string name="omnitv_sched_target_first">1er nivel guardado</string>
+    <string name="omnitv_sched_target_custom">%1$d%% de brillo</string>
+    <string name="omnitv_sched_edit_title">Regla de Brillo Automático</string>
+    <string name="omnitv_sched_enabled">Regla activa</string>
+    <string name="omnitv_sched_start">Hora inicio (HH:MM)</string>
+    <string name="omnitv_sched_end">Hora fin (HH:MM)</string>
+    <string name="omnitv_sched_use_first">Usar 1er nivel del ciclo guardado</string>
+    <string name="omnitv_sched_pct">Brillo objetivo (1-100%)</string>
+    <string name="omnitv_btn_delete">Eliminar</string>
+    <string name="omnitv_cfg_no_rules">Sin reglas horarias configuradas</string>
+    <string name="omnitv_cfg_sw_section">Aviso ¿Sigues viendo?</string>
+    <string name="omnitv_cfg_sw_interval">Intervalo de aviso (minutos)</string>
+    <string name="omnitv_cfg_sw_timeout">Tiempo para responder (segundos)</string>
+    <string name="omnitv_cfg_sw_beep">Reproducir pitido de advertencia</string>
+    <string name="omnitv_cfg_sw_beep_interval">Intervalo entre pitidos (seg)</string>
+    <string name="omnitv_cfg_sw_beep_delay">Demora antes del 1er pitido (seg)</string>
+    <string name="omnitv_cfg_sw_beep_vol">Volumen del pitido (%)</string>
+    <string name="omnitv_cfg_sw_beep_tone">Tono del pitido</string>
+    <string name="omnitv_btn_test_beep">Probar Pitido en TV</string>
+    <string name="omnitv_cfg_sw_action">Acción si no respondés</string>
+    <string name="omnitv_cfg_sw_pos">Posición del aviso</string>
+    <string name="omnitv_cfg_sw_alpha">Opacidad del fondo (%)</string>
+    <string name="omnitv_cfg_sw_size">Tamaño del texto (sp)</string>
+    <string name="omnitv_cfg_sw_x">Margen horizontal X (dp)</string>
+    <string name="omnitv_cfg_sw_y">Margen vertical Y (dp)</string>
+    <string name="omnitv_cfg_night_blue">Nivel filtro azul nocturno (0-800)</string>
+    <string name="omnitv_cfg_night_dimmer">Brillo dimmer nocturno (%)</string>
+    <string name="omnitv_cfg_oled_mode">Modo visual del protector OLED</string>
+    <string name="omnitv_cfg_sched_sleep_section">Alarmas de Apagado Programado</string>
+    <string name="omnitv_cfg_sched_prompt">Aviso previo al apagado (seg, 0=sin aviso)</string>
+    <string name="omnitv_btn_add_alarm">Agregar Alarma de Apagado</string>
+    <string name="omnitv_alarm_edit_title">Alarma de Apagado</string>
+    <string name="omnitv_alarm_time">Hora de disparo (HH:MM)</string>
+    <string name="omnitv_alarm_days">Días (1=Lun..7=Dom, sep. por coma)</string>
+    <string name="omnitv_alarm_skip_today">Omitir próximo disparo (hoy)</string>
+    <string name="omnitv_alarm_skip_active">Omitiendo: %1$s</string>
+    <string name="omnitv_cfg_no_alarms">Sin alarmas de apagado</string>
+    <string name="omnitv_cfg_cine_section">Modo Cine</string>
+    <string name="omnitv_cfg_cine_bl">Activar filtro azul en Modo Cine</string>
+    <string name="omnitv_cfg_cine_dimmer">Activar dimmer en Modo Cine</string>
+    <string name="omnitv_cfg_cine_timer">Sleep timer en Cine (min, 0=off)</string>
+    <string name="omnitv_cfg_clock_section">Reloj en Pantalla</string>
+    <string name="omnitv_cfg_clock_enabled">Mostrar reloj flotante</string>
+    <string name="omnitv_cfg_clock_text_color">Color de texto del reloj</string>
+    <string name="omnitv_cfg_clock_bg_color">Fondo del reloj</string>
+    <string name="omnitv_cfg_clock_bg_alpha">Opacidad fondo del reloj (%)</string>
+    <string name="omnitv_cfg_clock_text_alpha">Opacidad texto del reloj (%)</string>
+    <string name="omnitv_cfg_clock_pos">Posición del reloj</string>
+    <string name="omnitv_cfg_clock_size">Tamaño del reloj (sp)</string>
+    <string name="omnitv_cfg_clock_pad">Relleno del reloj (dp)</string>
+    <string name="omnitv_cfg_clock_x">Margen X del reloj (dp)</string>
+    <string name="omnitv_cfg_clock_y">Margen Y del reloj (dp)</string>
+    <string name="omnitv_cfg_autopause_section">Pausa Automática de Video</string>
+    <string name="omnitv_cfg_autopause_mode">Modo de pausa automática</string>
+    <string name="omnitv_cfg_autopause_count">Videos en Playlist antes de pausar</string>
+    <string name="omnitv_cfg_autopause_black">Pantalla negra al auto-pausar</string>
+    <string name="omnitv_cfg_autodismiss_upnext">Cerrar diálogo "Siguiente" en YouTube</string>
+    <string name="omnitv_cfg_mindful_section">Espera Consciente al abrir apps</string>
+    <string name="omnitv_cfg_mindful_secs">Cuenta regresiva (segundos)</string>
+    <string name="omnitv_cfg_mindful_cancel">Acción al cancelar</string>
+    <string name="omnitv_cfg_mindful_session_mode">Modo de sesión autorizada</string>
+    <string name="omnitv_cfg_mindful_sess_hrs">Horas de sesión</string>
+    <string name="omnitv_cfg_mindful_sess_mins">Minutos de sesión</string>
+    <string name="omnitv_cfg_mindful_msg">Mensaje de espera consciente</string>
+    <string name="omnitv_cfg_mindful_pos">Posición del cartel</string>
+    <string name="omnitv_cfg_mindful_alpha">Opacidad del fondo (%)</string>
+    <string name="omnitv_cfg_mindful_size">Tamaño del texto (sp)</string>
+    <string name="omnitv_cfg_mindful_pad">Relleno del cartel (dp)</string>
+    <string name="omnitv_cfg_mindful_x">Desplazamiento X (dp)</string>
+    <string name="omnitv_cfg_mindful_y">Desplazamiento Y (dp)</string>
+    <string name="omnitv_cfg_mindful_apps">Apps Protegidas</string>
+    <string name="omnitv_btn_test_mindful">Probar Espera en TV</string>
+    <string name="omnitv_btn_clear_sessions">Borrar Sesiones Activas</string>
+    <string name="omnitv_app_youtube">YouTube</string>
+    <string name="omnitv_app_netflix">Netflix</string>
+    <string name="omnitv_app_disney">Disney+</string>
+    <string name="omnitv_app_prime">Prime Video</string>
+    <string name="omnitv_app_max">Max (HBO)</string>
+    <string name="omnitv_app_star">Star+</string>
+    <string name="omnitv_app_twitch">Twitch</string>
+    <string name="omnitv_app_tiktok">TikTok</string>
+    <string name="omnitv_app_smarttube">SmartTube</string>
+    <string name="omnitv_app_stremio">Stremio</string>
+    <string name="omnitv_app_plex">Plex</string>
+    <string name="omnitv_cfg_vot_section">Doblaje y Subtítulos VOT en Vivo</string>
+    <string name="omnitv_cfg_vot_source">Idioma hablado de origen</string>
+    <string name="omnitv_cfg_vot_target">Idioma destino</string>
+    <string name="omnitv_cfg_vot_provider">Proveedor de traducción VOT</string>
+    <string name="omnitv_cfg_vot_or_model">Modelo OpenRouter para VOT</string>
+    <string name="omnitv_cfg_vot_rate">Velocidad de voz (0.8 - 2.5x)</string>
+    <string name="omnitv_cfg_vot_vol">Volumen de voz (%)</string>
+    <string name="omnitv_cfg_vot_ducking">Atenuación del audio del video</string>
+    <string name="omnitv_cfg_vot_subs">Mostrar subtítulos traducidos</string>
+    <string name="omnitv_cfg_vot_bilingual">Subtítulos bilingües (Orig + Trad)</string>
+    <string name="omnitv_cfg_vot_local_only">Priorizar solo voz TTS local</string>
+    <string name="omnitv_btn_test_vot">Probar Voz VOT en TV</string>
+    <string name="omnitv_cfg_ai_section">Asistente de Video IA</string>
+    <string name="omnitv_cfg_ai_vision_model">Modelo Visión / Lens IA</string>
+    <string name="omnitv_cfg_ai_voice_trigger">Activación por voz</string>
+    <string name="omnitv_cfg_ai_voice_hold">Duración mantener OK (ms)</string>
+    <string name="omnitv_cfg_ai_voice_mode">Modo del micrófono</string>
+    <string name="omnitv_cfg_gemini_key">Nueva Gemini API Key (opcional)</string>
+    <string name="omnitv_cfg_openrouter_key">Nueva OpenRouter API Key (opcional)</string>
+    <string name="omnitv_cfg_trans_section">Traductor de Pantalla y Comentarios</string>
+    <string name="omnitv_cfg_trans_source">Idioma OCR de origen</string>
+    <string name="omnitv_cfg_trans_target">Idioma destino traducción</string>
+    <string name="omnitv_cfg_trans_autopause">Auto-pausar video al traducir</string>
+    <string name="omnitv_cfg_trans_autoresume">Auto-reanudar video al cerrar</string>
+    <string name="omnitv_cfg_trans_topbar">Mostrar barra superior</string>
+    <string name="omnitv_cfg_trans_alpha">Opacidad del fondo (%)</string>
+    <string name="omnitv_cfg_trans_size">Tamaño del texto (sp)</string>
+    <string name="omnitv_cfg_tt_pager_top">Paginación de comentarios arriba</string>
+    <string name="omnitv_cfg_tt_sort">Orden de comentarios</string>
+    <string name="omnitv_cfg_tt_page_size">Comentarios por página</string>
+    <string name="omnitv_cfg_speed_section">Velocidad y Combos</string>
+    <string name="omnitv_cfg_speed_method">Método velocidad 2x YouTube</string>
+    <string name="omnitv_cfg_combos_enabled">Activar combos de doble botón</string>
+    <string name="omnitv_cfg_btn_mute">Botón Mute (Silencio)</string>
+    <string name="omnitv_cfg_btn_yt">Botón YouTube</string>
+    <string name="omnitv_cfg_btn_input">Botón Input / Alt</string>
+    <string name="omnitv_cfg_click_1">1x Clic</string>
+    <string name="omnitv_cfg_click_2">2x Clic</string>
+    <string name="omnitv_cfg_click_3">3x Clic</string>
+    <string name="omnitv_cfg_click_4">4x Clic</string>
+    <string name="omnitv_cfg_click_long">Mantener</string>
+    <string name="omnitv_cfg_long_ms">Tiempo pulsación larga (ms)</string>
+    <string name="omnitv_cfg_combos_section">Combos de Botones</string>
+    <string name="omnitv_combo_mute_ok_1">Mute + OK (Acción 1)</string>
+    <string name="omnitv_combo_mute_ok_2">Mute + OK (Acción 2)</string>
+    <string name="omnitv_combo_mute_right_1">Mute + Derecha (Acción 1)</string>
+    <string name="omnitv_combo_mute_right_2">Mute + Derecha (Acción 2)</string>
+    <string name="omnitv_combo_mute_left_1">Mute + Izquierda (Acción 1)</string>
+    <string name="omnitv_combo_mute_left_2">Mute + Izquierda (Acción 2)</string>
+    <string name="omnitv_combo_mute_up_1">Mute + Arriba (Acción 1)</string>
+    <string name="omnitv_combo_mute_up_2">Mute + Arriba (Acción 2)</string>
+    <string name="omnitv_combo_mute_down_1">Mute + Abajo (Acción 1)</string>
+    <string name="omnitv_combo_mute_down_2">Mute + Abajo (Acción 2)</string>
+    <string name="omnitv_combo_yt_mute_1">YouTube + Mute (Acción 1)</string>
+    <string name="omnitv_combo_yt_mute_2">YouTube + Mute (Acción 2)</string>
+    <string name="omnitv_combo_input_ok_1">Input + OK (Acción 1)</string>
+    <string name="omnitv_combo_input_ok_2">Input + OK (Acción 2)</string>
+    <string-array name="omnitv_langs">
+        <item>Inglés (en)</item>
+        <item>Español (es)</item>
+    </string-array>
+    <string-array name="omnitv_hud_formats">
+        <item>100% (1/5)</item>
+        <item>100% Brillo (1/5)</item>
+        <item>Brillo 100% (1/5)</item>
+        <item>(1/5) 100%</item>
+        <item>100%</item>
+        <item>Nivel 1/5 (100%)</item>
+    </string-array>
+    <string-array name="omnitv_clock_colors">
+        <item>Blanco</item>
+        <item>Negro</item>
+        <item>Amarillo</item>
+        <item>Rojo</item>
+        <item>Verde</item>
+        <item>Azul</item>
+    </string-array>
+    <string-array name="omnitv_clock_bgs">
+        <item>Negro</item>
+        <item>Gris Oscuro</item>
+        <item>Azul Marino</item>
+        <item>Ninguno (Transparente)</item>
+    </string-array>
+    <string-array name="omnitv_clock_positions">
+        <item>Arriba Derecha</item>
+        <item>Arriba Izquierda</item>
+        <item>Abajo Derecha</item>
+        <item>Abajo Izquierda</item>
+        <item>Centro</item>
+    </string-array>
+    <string-array name="omnitv_slider_orientations">
+        <item>Horizontal</item>
+        <item>Vertical</item>
+    </string-array>
+    <string-array name="omnitv_slider_steps">
+        <item>1% (Por defecto)</item>
+        <item>0.5%</item>
+        <item>0.1%</item>
+        <item>2%</item>
+        <item>5%</item>
+    </string-array>
+    <string-array name="omnitv_slider_perp">
+        <item>Ciclar Niveles Guardados</item>
+        <item>Saltos 5%</item>
+        <item>Saltos 10%</item>
+        <item>Saltos 20%</item>
+        <item>Extremos (1% / 100%)</item>
+    </string-array>
+    <string-array name="omnitv_slider_positions">
+        <item>Abajo / Derecha (Def.)</item>
+        <item>Centro / Izquierda</item>
+        <item>Arriba / Centro</item>
+    </string-array>
+    <string-array name="omnitv_slider_timeouts">
+        <item>3 segundos (Por defecto)</item>
+        <item>2 segundos</item>
+        <item>4 segundos</item>
+        <item>5 segundos</item>
+    </string-array>
+    <string-array name="omnitv_sw_tones">
+        <item>Clásico (800Hz)</item>
+        <item>Ding-Dong (Campana)</item>
+        <item>Grave (550Hz)</item>
+        <item>Agudo (1050Hz)</item>
+    </string-array>
+    <string-array name="omnitv_sw_actions">
+        <item>Pausar Video</item>
+        <item>Pausar y Apagar Pantalla</item>
+        <item>Enviar Tecla Atrás</item>
+    </string-array>
+    <string-array name="omnitv_sw_positions">
+        <item>Arriba Izquierda</item>
+        <item>Arriba Derecha</item>
+        <item>Abajo Izquierda</item>
+        <item>Abajo Derecha</item>
+        <item>Centro</item>
+    </string-array>
+    <string-array name="omnitv_oled_modes">
+        <item>Pantalla Negra Fija</item>
+        <item>Logo Flotante en Movimiento</item>
+    </string-array>
+    <string-array name="omnitv_autopause_modes">
+        <item>Desactivado</item>
+        <item>Tras Video Actual (1 vez)</item>
+        <item>Tras Playlist</item>
+        <item>Permanente (Cada video)</item>
+    </string-array>
+    <string-array name="omnitv_mindful_cancels">
+        <item>Cerrar App (Ir a Home)</item>
+        <item>Enviar Tecla Atrás</item>
+        <item>Apagar Pantalla (Negro)</item>
+    </string-array>
+    <string-array name="omnitv_mindful_sessions">
+        <item>Por Tiempo Personalizado</item>
+        <item>Hasta salir a Home</item>
+        <item>Hasta apagar pantalla</item>
+        <item>Todo el día (Medianoche)</item>
+    </string-array>
+    <string-array name="omnitv_mindful_msgs">
+        <item>¿Realmente querés ver algo ahora? Esperá o volvé a Home.</item>
+        <item>Pausa consciente: ¿distracción o decisión?</item>
+        <item>Tomate un momento para respirar antes de entrar.</item>
+        <item>Espera activa para evitar consumo compulsivo.</item>
+    </string-array>
+    <string-array name="omnitv_mindful_positions">
+        <item>Centro</item>
+        <item>Arriba Izquierda</item>
+        <item>Arriba Derecha</item>
+        <item>Abajo Izquierda</item>
+        <item>Abajo Derecha</item>
+    </string-array>
+    <string-array name="omnitv_vot_sources">
+        <item>Auto Detectar (auto)</item>
+        <item>Inglés (en)</item>
+        <item>Coreano (ko)</item>
+        <item>Japonés (ja)</item>
+    </string-array>
+    <string-array name="omnitv_vot_targets">
+        <item>Español (es)</item>
+        <item>Inglés (en)</item>
+        <item>Coreano (ko)</item>
+        <item>Japonés (ja)</item>
+    </string-array>
+    <string-array name="omnitv_vot_providers">
+        <item>Google (Gratis)</item>
+        <item>MyMemory (50k/día)</item>
+        <item>OpenRouter IA</item>
+    </string-array>
+    <string-array name="omnitv_vot_ducking">
+        <item>Atenuación estándar</item>
+        <item>Priorizar voz (puede pausar)</item>
+        <item>Sin atenuación</item>
+    </string-array>
+    <string-array name="omnitv_ai_voice_triggers">
+        <item>Micrófono y Mantener OK (Ambos)</item>
+        <item>Solo Botón Voz / Mic</item>
+        <item>Solo Mantener OK</item>
+        <item>Desactivado</item>
+    </string-array>
+    <string-array name="omnitv_ai_voice_modes">
+        <item>Toggle (Tocar Iniciar / Enviar)</item>
+        <item>Push-to-Talk (Mantener)</item>
+    </string-array>
+    <string-array name="omnitv_trans_sources">
+        <item>Auto (Modo Clásico)</item>
+        <item>Coreano (Hangul)</item>
+        <item>Japonés (Kanji/Kana)</item>
+        <item>Chino (Hanzi)</item>
+        <item>Inglés / Otros</item>
+        <item>Multi-Idioma (JP+KO)</item>
+    </string-array>
+    <string-array name="omnitv_trans_targets">
+        <item>Español</item>
+        <item>Inglés</item>
+    </string-array>
+    <string-array name="omnitv_tt_sort_modes">
+        <item>Más Populares</item>
+        <item>Más Recientes Primero</item>
+    </string-array>
+    <string-array name="omnitv_speed_methods">
+        <item>Clic en Barra (UI YouTube)</item>
+        <item>Teclas Avance Rápido</item>
+    </string-array>
+    <string name="cd_quick_brightness">Slider de brillo y presets</string>
+    <string name="cd_find_remote">Localizar control</string>
+    <string name="cd_stop_find_remote">Detener sonido del control</string>
+    <string name="msg_find_remote_ringing">Sonando el control — tocá de nuevo para parar</string>
+    <string name="msg_find_remote_stopped">Sonido del control detenido</string>
+    <string name="extra_badge_stop">PARAR</string>
+    <string name="sheet_brightness_title">Brillo y Filtro de Pantalla</string>
+    <string name="brightness_presets_label">Niveles Guardados (Ciclo)</string>
+    <string name="brightness_btn_cycle">Ciclar Brillo (%1$d%%)</string>
+    <string name="extra_act_phone_brightness_slider">Slider Brillo</string>
+    <string name="wear_page_omnitv">Esfera OmniTV y Brillo</string>
+    <string name="wear_action_omnitv">Abrir Esfera OmniTV</string>
+    <string name="wear_section_omni_buttons">Controles OmniTV (Esfera Reloj)</string>
+    <string name="wear_omni_cycle_brightness">Ciclar Brillo</string>
+    <string name="wear_omni_brightness_slider">Slider de Brillo (Reloj)</string>
+    <string name="wear_omni_dimmer">Dimmer ON/OFF</string>
+    <string name="wear_omni_pause_screen_off">Pausar y Pantalla Negra</string>
+    <string name="wear_omni_black_screen">Pantalla Negra (Sin Pausar)</string>
+    <string name="wear_omni_blue_light">Filtro Luz Azul</string>
+    <string name="wear_omni_grayscale">Escala de Grises</string>
+    <string name="wear_omni_cine_mode">Modo Cine</string>
+    <string name="wear_omni_captions">Subtítulos (CC)</string>
+    <string name="wear_omni_clock">Reloj en Pantalla</string>
+    <string name="wear_omni_night_schedule">Horario Nocturno</string>
+    <string name="wear_omni_oled_saver">Protector OLED</string>
+    <string name="wear_omni_still_watching">¿Sigues viendo?</string>
+    <string name="wear_omni_vot">Doblaje Live VOT</string>
+    <string name="wear_omni_speed">Velocidad 2x</string>
+    <string name="wear_omni_sleep_timer">Sleep Timer</string>
+    <string name="wear_omni_adb_wifi">ADB Wi-Fi</string>
+    <string name="wear_omni_mindful_delay">Espera Consciente</string>
+    <string name="wear_omni_ai_summary">Asistente IA Video</string>
+    <string name="wear_omni_translate_screen">Traducir Pantalla</string>
+    <string name="wear_omni_tv_slider">Slider OSD en TV</string>
+    <string name="wear_omni_find_remote">Localizar control</string>
+    <string name="wear_omni_quick_menu">Menú OmniTV en TV</string>
+    <string name="yt_queue_btn">Cola YT</string>
+    <string name="yt_queue_warn_title">Aviso en YouTube TV</string>
+    <string name="yt_queue_warn_message">Para ver los siguientes videos se conectará brevemente como dispositivo Cast y aparecerá un cartel de \"CastHub connected\" unos segundos en la TV.\n\n¿Querés abrir la lista?</string>
+    <string name="yt_queue_warn_confirm">Conectar y ver</string>
+    <string name="yt_queue_sheet_title">Siguientes en YouTube</string>
+    <string name="yt_queue_subtitle_playlist">Playlist: %1$s</string>
+    <string name="yt_queue_subtitle_playlist_cached">Playlist: %1$s (Caché)</string>
+    <string name="yt_queue_subtitle_upnext">A continuación (Sugerencias)</string>
+    <string name="yt_queue_subtitle_upnext_cached">A continuación (Caché)</string>
+    <string name="yt_queue_subtitle_loading">Conectando con YouTube TV…</string>
+    <string name="yt_queue_empty">No se encontraron próximos videos en esta sesión.</string>
+    <string name="yt_queue_err_inactive">YouTube no está activo o listo para Cast en esta TV.</string>
+    <string name="yt_queue_err_generic">No se pudo cargar la cola de YouTube: %1$s</string>
+    <string name="yt_queue_badge_now">AHORA</string>
+    <string name="yt_queue_footer_notice">Arrastrá ≡ para reordenar • Tocá un video para reproducirlo</string>
+    <string name="yt_queue_footer_smarttube_linked">SmartTube no permite reordenar la cola • Tocá un video para reproducirlo</string>
+    <string name="yt_queue_footer_smarttube_unlinked">Vinculá el código TV de SmartTube arriba para cambiar de video desde el celu</string>
+    <string name="yt_queue_msg_playing">Reproduciendo en TV: %1$s</string>
+    <string name="yt_queue_refresh">Actualizar</string>
+    <string name="yt_queue_apply_order">Aplicar</string>
+    <string name="yt_queue_msg_order_updated">Orden de la cola actualizado en la TV</string>
+    <string name="yt_queue_smarttube_unlinked_msg">SmartTube aún no está vinculado (mostrando sugerencias). Vinculá el código TV una vez para controlar:</string>
+    <string name="yt_queue_smarttube_link_btn">Vincular</string>
+    <string name="yt_queue_smarttube_relink_btn">Re-vincular</string>
+    <string name="yt_queue_smarttube_dialog_title">Vincular Código TV de SmartTube</string>
+    <string name="yt_queue_smarttube_dialog_msg">En SmartTube en tu TV, andá a Ajustes → Control remoto → Vincular con código de TV e ingresá el código que aparece:</string>
+    <string name="yt_queue_smarttube_dialog_hint">Código TV (ej. 123-456-789)</string>
+    <string name="yt_queue_smarttube_link_ok">SmartTube vinculado</string>
+    <string name="yt_queue_smarttube_link_err">No se pudo vincular SmartTube: %1$s</string>
+    <string name="yt_subs_warn_title">Subtítulos en YouTube TV</string>
+    <string name="yt_subs_warn_message">Para activar o elegir subtítulos en YouTube TV se conectará brevemente como dispositivo Cast y puede aparecer un cartel de \"CastHub connected\" unos segundos en la TV.\n\n¿Querés continuar?</string>
+    <string name="yt_subs_loading">Cargando pistas de subtítulos…</string>
+    <string name="yt_subs_picker_title">Subtítulos en YouTube TV</string>
+    <string name="yt_subs_off">Desactivar subtítulos (OFF)</string>
+    <string name="yt_subs_fallback_es">Español</string>
+    <string name="yt_subs_fallback_en">Inglés</string>
+    <string name="yt_subs_fallback_pt">Portugués</string>
+    <string name="yt_subs_msg_enabled">Subtítulos: %1$s</string>
+    <string name="yt_subs_msg_disabled">Subtítulos desactivados</string>
+    <string name="yt_subs_err_generic">No se pudieron cambiar los subtítulos: %1$s</string>
 </resources>

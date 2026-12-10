@@ -35,6 +35,7 @@ public final class RemoteMessages {
     public static final int KEYCODE_VOLUME_UP = 24;
     public static final int KEYCODE_VOLUME_DOWN = 25;
     public static final int KEYCODE_POWER = 26;
+    public static final int KEYCODE_C = 31;
     public static final int KEYCODE_SEARCH = 84;
     public static final int KEYCODE_MEDIA_PLAY_PAUSE = 85;
     public static final int KEYCODE_MEDIA_STOP = 86;
@@ -45,7 +46,14 @@ public final class RemoteMessages {
     public static final int KEYCODE_MEDIA_PLAY = 126;
     public static final int KEYCODE_MEDIA_PAUSE = 127;
     public static final int KEYCODE_VOLUME_MUTE = 164;
+    public static final int KEYCODE_INFO = 165;
+    public static final int KEYCODE_CHANNEL_UP = 166;
+    public static final int KEYCODE_CHANNEL_DOWN = 167;
+    public static final int KEYCODE_TV_INPUT = 170;
+    public static final int KEYCODE_GUIDE = 172;
+    public static final int KEYCODE_CAPTIONS = 175;
     public static final int KEYCODE_SETTINGS = 176;
+    public static final int KEYCODE_MENU = 82;
     public static final int KEYCODE_SLEEP = 223;
     public static final int KEYCODE_WAKEUP = 224;
 

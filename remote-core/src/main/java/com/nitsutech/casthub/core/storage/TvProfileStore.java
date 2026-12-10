@@ -37,6 +37,7 @@ public final class TvProfileStore {
         List<TvProfile> savedTvs = new ArrayList<>();
         List<AppShortcut> shortcuts = new ArrayList<>();
         WearLayoutConfig wearLayoutConfig = WearLayoutConfig.createDefault();
+        boolean smarttubeSeeded;
     }
 
     public TvProfileStore(File dataDir, TvCertificateManager certManager) {
@@ -47,6 +48,9 @@ public final class TvProfileStore {
         this.stateFile = new File(dataDir, STATE_FILE_NAME);
         this.certManager = certManager;
         this.data = loadFromDisk();
+        if (ensureSmartTubeSeeded(this.data)) {
+            persist();
+        }
     }
 
     public synchronized String getLastActiveTvId() {
@@ -146,6 +150,18 @@ public final class TvProfileStore {
         return true;
     }
 
+    public synchronized boolean updateOmniTvConfig(String tvId, String hostOverride, int port, String token) {
+        TvProfile tv = getTvById(tvId);
+        if (tv == null) {
+            return false;
+        }
+        tv.setOmnitvHostOverride(hostOverride);
+        tv.setOmnitvPort(port);
+        tv.setOmnitvToken(token);
+        persist();
+        return true;
+    }
+
     /**
      * Updates a saved TV's IP/port when mDNS discovers a DHCP lease change. Returns true if changed.
      */
@@ -207,9 +223,38 @@ public final class TvProfileStore {
     public synchronized List<AppShortcut> getShortcuts() {
         if (data.shortcuts == null || data.shortcuts.isEmpty()) {
             data.shortcuts = AppShortcut.defaultShortcuts();
+            data.smarttubeSeeded = true;
+            persist();
+        } else if (ensureSmartTubeSeeded(data)) {
             persist();
         }
         return Collections.unmodifiableList(new ArrayList<>(data.shortcuts));
+    }
+
+    private static boolean ensureSmartTubeSeeded(StateData state) {
+        if (state == null || state.smarttubeSeeded) return false;
+        if (state.shortcuts == null) state.shortcuts = new ArrayList<>();
+        boolean exists = false;
+        int ytIdx = -1;
+        for (int i = 0; i < state.shortcuts.size(); i++) {
+            AppShortcut sc = state.shortcuts.get(i);
+            if (sc == null) continue;
+            if ("smarttube".equals(sc.getId())
+                    || (sc.getAppLink() != null && sc.getAppLink().contains("smarttube"))) {
+                exists = true;
+                break;
+            }
+            if (ytIdx < 0 && "youtube".equals(sc.getId())) {
+                ytIdx = i;
+            }
+        }
+        if (!exists) {
+            int insertIdx = ytIdx >= 0 ? ytIdx : 0;
+            state.shortcuts.add(insertIdx, new AppShortcut(
+                    "smarttube", "SmartTube", "market://launch?id=org.smarttube.stable", "smarttube", false));
+        }
+        state.smarttubeSeeded = true;
+        return true;
     }
 
     public synchronized AppShortcut upsertShortcut(AppShortcut shortcut) {
@@ -244,9 +289,10 @@ public final class TvProfileStore {
     }
 
     public synchronized WearLayoutConfig getWearLayoutConfig() {
-        if (data.wearLayoutConfig == null
-                || data.wearLayoutConfig.getSchemaVersion() < WearLayoutConfig.CURRENT_SCHEMA_VERSION) {
+        if (data.wearLayoutConfig == null) {
             data.wearLayoutConfig = WearLayoutConfig.createDefault();
+            persist();
+        } else if (data.wearLayoutConfig.migrateToLatest()) {
             persist();
         }
         return data.wearLayoutConfig;

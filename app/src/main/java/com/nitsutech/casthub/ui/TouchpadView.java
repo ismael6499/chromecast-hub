@@ -8,6 +8,7 @@ import android.util.AttributeSet;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 
 import com.nitsutech.casthub.core.proto.RemoteMessages;
 
@@ -22,11 +23,13 @@ public class TouchpadView extends View {
         default void onPointerScroll(float dy) {}
     }
 
-    private static final float SWIPE_STEP_DP = 40f;
-    private static final float TAP_SLOP_DP = 12f;
+    private static final float SWIPE_STEP_DP = 32f;
+    private static final float MIN_FLICK_DP = 22f;
+    private static final float TAP_SLOP_DP = 14f;
     private static final long LONG_PRESS_MS = 380L;
 
     private final float swipeStepPx;
+    private final float minFlickPx;
     private final float tapSlopPx;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -34,11 +37,10 @@ public class TouchpadView extends View {
     private boolean mouseMode;
     private float startX;
     private float startY;
-    private float anchorX;
-    private float anchorY;
     private float lastPointerX;
     private float lastPointerY;
     private boolean movedBeyondSlop;
+    private boolean swipeDispatched;
     private boolean longPressActive;
     private boolean twoFingerTapCandidate;
     private int maxPointerCount;
@@ -59,7 +61,8 @@ public class TouchpadView extends View {
         super(context, attrs);
         float density = context.getResources().getDisplayMetrics().density;
         this.swipeStepPx = SWIPE_STEP_DP * density;
-        this.tapSlopPx = TAP_SLOP_DP * density;
+        this.minFlickPx = MIN_FLICK_DP * density;
+        this.tapSlopPx = Math.max(TAP_SLOP_DP * density, ViewConfiguration.get(context).getScaledTouchSlop());
     }
 
     public void setListener(Listener listener) {
@@ -78,11 +81,10 @@ public class TouchpadView extends View {
                 getParent().requestDisallowInterceptTouchEvent(true);
                 startX = event.getX();
                 startY = event.getY();
-                anchorX = startX;
-                anchorY = startY;
                 lastPointerX = startX;
                 lastPointerY = startY;
                 movedBeyondSlop = false;
+                swipeDispatched = false;
                 longPressActive = false;
                 twoFingerTapCandidate = false;
                 maxPointerCount = 1;
@@ -119,23 +121,9 @@ public class TouchpadView extends View {
                     }
                     return true;
                 }
-                if (movedBeyondSlop) {
-                    float dx = event.getX() - anchorX;
-                    float dy = event.getY() - anchorY;
-                    if (Math.abs(dx) >= swipeStepPx && Math.abs(dx) >= Math.abs(dy)) {
-                        int key = dx > 0
-                                ? RemoteMessages.KEYCODE_DPAD_RIGHT
-                                : RemoteMessages.KEYCODE_DPAD_LEFT;
-                        dispatchShort(key);
-                        anchorX = event.getX();
-                        anchorY = event.getY();
-                    } else if (Math.abs(dy) >= swipeStepPx && Math.abs(dy) > Math.abs(dx)) {
-                        int key = dy > 0
-                                ? RemoteMessages.KEYCODE_DPAD_DOWN
-                                : RemoteMessages.KEYCODE_DPAD_UP;
-                        dispatchShort(key);
-                        anchorX = event.getX();
-                        anchorY = event.getY();
+                if (movedBeyondSlop && !swipeDispatched) {
+                    if (Math.hypot(dxTotal, dyTotal) >= swipeStepPx) {
+                        dispatchDirectionalSwipe(dxTotal, dyTotal);
                     }
                 }
                 return true;
@@ -159,6 +147,12 @@ public class TouchpadView extends View {
                         } else {
                             dispatchShort(RemoteMessages.KEYCODE_DPAD_CENTER);
                         }
+                    } else if (!mouseMode && maxPointerCount == 1 && !swipeDispatched) {
+                        float dx = event.getX() - startX;
+                        float dy = event.getY() - startY;
+                        if (Math.hypot(dx, dy) >= minFlickPx) {
+                            dispatchDirectionalSwipe(dx, dy);
+                        }
                     }
                 }
                 return true;
@@ -166,6 +160,17 @@ public class TouchpadView extends View {
             default:
                 return super.onTouchEvent(event);
         }
+    }
+
+    private void dispatchDirectionalSwipe(float dx, float dy) {
+        swipeDispatched = true;
+        int key;
+        if (Math.abs(dx) >= Math.abs(dy)) {
+            key = dx > 0 ? RemoteMessages.KEYCODE_DPAD_RIGHT : RemoteMessages.KEYCODE_DPAD_LEFT;
+        } else {
+            key = dy > 0 ? RemoteMessages.KEYCODE_DPAD_DOWN : RemoteMessages.KEYCODE_DPAD_UP;
+        }
+        dispatchShort(key);
     }
 
     private void dispatchShort(int keyCode) {

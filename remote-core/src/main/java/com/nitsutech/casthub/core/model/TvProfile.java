@@ -6,6 +6,7 @@ package com.nitsutech.casthub.core.model;
 public class TvProfile {
     public static final int DEFAULT_PAIRING_PORT = 6467;
     public static final int DEFAULT_REMOTE_PORT = 6466;
+    public static final int DEFAULT_OMNITV_PORT = 8788;
 
     private String id;
     private String name;
@@ -17,6 +18,10 @@ public class TvProfile {
     private String serverCertSha256;
     private boolean imeEnabled = true;
     private long lastUsedAtMs;
+    private int omnitvPort = DEFAULT_OMNITV_PORT;
+    private String omnitvToken = "";
+    private String omnitvHostOverride = "";
+    private boolean remoteFinderSupported;
 
     public TvProfile() {
     }
@@ -122,5 +127,46 @@ public class TvProfile {
 
     public void setLastUsedAtMs(long lastUsedAtMs) {
         this.lastUsedAtMs = lastUsedAtMs;
+    }
+
+    public int getOmnitvPort() {
+        return omnitvPort > 0 ? omnitvPort : DEFAULT_OMNITV_PORT;
+    }
+
+    public void setOmnitvPort(int omnitvPort) {
+        this.omnitvPort = omnitvPort > 0 ? omnitvPort : DEFAULT_OMNITV_PORT;
+    }
+
+    public String getOmnitvToken() {
+        return omnitvToken != null ? omnitvToken : "";
+    }
+
+    public void setOmnitvToken(String omnitvToken) {
+        this.omnitvToken = omnitvToken != null ? omnitvToken.trim() : "";
+    }
+
+    public String getOmnitvHostOverride() {
+        return omnitvHostOverride != null ? omnitvHostOverride : "";
+    }
+
+    public void setOmnitvHostOverride(String omnitvHostOverride) {
+        this.omnitvHostOverride = omnitvHostOverride != null ? omnitvHostOverride.trim() : "";
+    }
+
+    public boolean hasOmniTvToken() {
+        return !getOmnitvToken().isEmpty();
+    }
+
+    public String getEffectiveOmniTvHost() {
+        String ov = getOmnitvHostOverride();
+        return !ov.isEmpty() ? ov : (host != null ? host : "");
+    }
+
+    public boolean isRemoteFinderSupported() {
+        return remoteFinderSupported;
+    }
+
+    public void setRemoteFinderSupported(boolean remoteFinderSupported) {
+        this.remoteFinderSupported = remoteFinderSupported;
     }
 }

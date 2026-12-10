@@ -29,16 +29,27 @@ public final class WearConfigItemAdapter extends RecyclerView.Adapter<WearConfig
         void onStartDrag(RecyclerView.ViewHolder holder);
     }
 
+    public static final int MODE_PAGE = 0;
+    public static final int MODE_REMOTE_BUTTON = 1;
+    public static final int MODE_OMNI_BUTTON = 2;
+
     private final List<WearLayoutConfig.ToggleItem> items;
-    private final boolean isButtonList;
+    private final int mode;
     private final Listener listener;
 
     public WearConfigItemAdapter(
             List<WearLayoutConfig.ToggleItem> items,
             boolean isButtonList,
             Listener listener) {
+        this(items, isButtonList ? MODE_REMOTE_BUTTON : MODE_PAGE, listener);
+    }
+
+    public WearConfigItemAdapter(
+            List<WearLayoutConfig.ToggleItem> items,
+            int mode,
+            Listener listener) {
         this.items = items;
-        this.isButtonList = isButtonList;
+        this.mode = mode;
         this.listener = listener;
     }
 
@@ -48,7 +59,7 @@ public final class WearConfigItemAdapter extends RecyclerView.Adapter<WearConfig
         }
         Collections.swap(items, fromPos, toPos);
         notifyItemMoved(fromPos, toPos);
-        if (isButtonList) {
+        if (mode == MODE_REMOTE_BUTTON) {
             notifyItemRangeChanged(0, items.size());
         }
         listener.onConfigChanged();
@@ -66,7 +77,7 @@ public final class WearConfigItemAdapter extends RecyclerView.Adapter<WearConfig
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         WearLayoutConfig.ToggleItem item = items.get(position);
-        if (isButtonList) {
+        if (mode == MODE_REMOTE_BUTTON) {
             holder.icon.setImageResource(WearDataSyncManager.iconResForAction(item.id));
             holder.title.setText(WearDataSyncManager.labelResForAction(item.id));
             int cornerIndex = findEnabledCornerRank(item.id);
@@ -77,6 +88,10 @@ public final class WearConfigItemAdapter extends RecyclerView.Adapter<WearConfig
             } else {
                 holder.badge.setVisibility(View.GONE);
             }
+        } else if (mode == MODE_OMNI_BUTTON) {
+            holder.icon.setImageResource(WearDataSyncManager.iconResForOmniAction(item.id));
+            holder.title.setText(WearDataSyncManager.labelResForOmniAction(item.id));
+            holder.badge.setVisibility(View.GONE);
         } else {
             holder.icon.setImageResource(R.drawable.ic_watch);
             holder.title.setText(WearDataSyncManager.labelResForPage(item.id));
@@ -84,12 +99,12 @@ public final class WearConfigItemAdapter extends RecyclerView.Adapter<WearConfig
         }
 
         holder.enabledSwitch.setOnCheckedChangeListener(null);
-        boolean lockedOn = !isButtonList && WearLayoutConfig.PAGE_REMOTE.equals(item.id);
+        boolean lockedOn = mode == MODE_PAGE && WearLayoutConfig.PAGE_REMOTE.equals(item.id);
         holder.enabledSwitch.setChecked(item.enabled || lockedOn);
         holder.enabledSwitch.setEnabled(!lockedOn);
         holder.enabledSwitch.setOnCheckedChangeListener((btn, checked) -> {
             item.enabled = checked;
-            if (isButtonList) {
+            if (mode == MODE_REMOTE_BUTTON) {
                 notifyDataSetChanged();
             }
             listener.onConfigChanged();

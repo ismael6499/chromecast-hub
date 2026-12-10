@@ -10,8 +10,10 @@ import com.google.android.gms.wearable.PutDataRequest;
 import com.google.android.gms.wearable.Wearable;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
+import com.nitsutech.casthub.CastHubApp;
 import com.nitsutech.casthub.R;
 import com.nitsutech.casthub.companion.CompanionClient;
+import com.nitsutech.casthub.companion.OmniTvClient;
 import com.nitsutech.casthub.core.crypto.TvCertificateManager;
 import com.nitsutech.casthub.core.model.TvConnectionState;
 import com.nitsutech.casthub.core.model.TvProfile;
@@ -32,6 +34,7 @@ public final class WearDataSyncManager {
     public static final String MSG_PATH_CMD = "/casthub/cmd";
     public static final String MSG_PATH_STATE = "/casthub/state";
     public static final String MSG_PATH_REQUEST_SYNC = "/casthub/request_sync";
+    public static final String MSG_PATH_REQUEST_STATE = "/casthub/request_state";
 
     public interface SyncCallback {
         void onComplete(boolean hasConnectedWatch, int tvCount);
@@ -97,12 +100,27 @@ public final class WearDataSyncManager {
         });
     }
 
+    public static void pushConnectionStateToWatch(
+            Context context,
+            TvProfile activeTv,
+            TvConnectionState connState) {
+        pushLiveStateToWatch(context, activeTv, connState, null);
+    }
+
     public static void pushLiveStateToWatch(
             Context context,
             TvProfile activeTv,
             TvConnectionState connState,
             CompanionClient.CompanionStatus companionStatus) {
-        if (activeTv == null) return;
+        pushLiveStateToWatch(context, activeTv, connState, companionStatus, null);
+    }
+
+    public static void pushLiveStateToWatch(
+            Context context,
+            TvProfile activeTv,
+            TvConnectionState connState,
+            CompanionClient.CompanionStatus companionStatus,
+            OmniTvClient.OmniState omniState) {
         Context appCtx = context.getApplicationContext();
         EXECUTOR.execute(() -> {
             try {
@@ -110,9 +128,10 @@ public final class WearDataSyncManager {
                 if (nodes == null || nodes.isEmpty()) return;
 
                 JsonObject obj = new JsonObject();
-                obj.addProperty("tvId", activeTv.getId());
-                obj.addProperty("tvName", activeTv.getName());
-                obj.addProperty("connectionState", connState.name());
+                obj.addProperty("tvId", activeTv != null ? activeTv.getId() : "");
+                obj.addProperty("tvName", activeTv != null ? activeTv.getName() : "");
+                obj.addProperty("connectionState",
+                        (connState != null ? connState : TvConnectionState.DISCONNECTED).name());
                 if (companionStatus != null) {
                     obj.addProperty("volumeLevel", companionStatus.volumeLevel);
                     obj.addProperty("volumeMax", companionStatus.volumeMax);
@@ -123,6 +142,36 @@ public final class WearDataSyncManager {
                         obj.addProperty("mediaSubtitle", companionStatus.media.subtitle);
                         obj.addProperty("mediaState", companionStatus.media.state);
                     }
+                }
+                if (omniState != null) {
+                    JsonObject omni = new JsonObject();
+                    omni.addProperty("reachable", true);
+                    omni.addProperty("dimmerEnabled", omniState.dimmerEnabled);
+                    omni.addProperty("dimmerPct", omniState.dimmerPct);
+                    omni.addProperty("brightnessMode", omniState.brightnessMode);
+                    omni.addProperty("brightnessLevels", omniState.brightnessLevels != null ? omniState.brightnessLevels : "80,50,20");
+                    omni.addProperty("blueLightEnabled", omniState.blueLightEnabled);
+                    omni.addProperty("blueLightPct", omniState.blueLightPct);
+                    omni.addProperty("grayscaleEnabled", omniState.grayscaleEnabled);
+                    omni.addProperty("cineModeEnabled", omniState.cineModeEnabled);
+                    omni.addProperty("blackScreenActive", omniState.blackScreenActive);
+                    omni.addProperty("clockEnabled", omniState.clockEnabled);
+                    omni.addProperty("nightScheduleEnabled", omniState.nightScheduleEnabled);
+                    omni.addProperty("oledSaverEnabled", omniState.oledSaverEnabled);
+                    omni.addProperty("stillWatchingEnabled", omniState.stillWatchingEnabled);
+                    omni.addProperty("votEnabled", omniState.votEnabled);
+                    omni.addProperty("mindfulDelayEnabled", omniState.mindfulDelayEnabled);
+                    omni.addProperty("adbWifiEnabled", omniState.adbWifiEnabled);
+                    omni.addProperty("sleepTimerRemainingSec", omniState.sleepTimerRemainingSec);
+                    omni.addProperty("remoteFinderSupported",
+                            omniState.supportsRemoteFinder() || (activeTv != null && activeTv.isRemoteFinderSupported()));
+                    omni.addProperty("remoteFinderRinging", omniState.remoteFinderRinging);
+                    obj.add("omni", omni);
+                } else if (activeTv != null && activeTv.isRemoteFinderSupported()) {
+                    JsonObject omni = new JsonObject();
+                    omni.addProperty("reachable", false);
+                    omni.addProperty("remoteFinderSupported", true);
+                    obj.add("omni", omni);
                 }
                 byte[] bytes = GSON.toJson(obj).getBytes(StandardCharsets.UTF_8);
                 for (Node node : nodes) {
@@ -163,6 +212,8 @@ public final class WearDataSyncManager {
                 return R.drawable.ic_rewind;
             case WearLayoutConfig.ACT_FAST_FORWARD:
                 return R.drawable.ic_fast_forward;
+            case WearLayoutConfig.ACT_OMNITV:
+                return R.drawable.ic_brightness;
             default:
                 return R.drawable.ic_apps;
         }
@@ -197,6 +248,8 @@ public final class WearDataSyncManager {
                 return R.string.btn_rewind;
             case WearLayoutConfig.ACT_FAST_FORWARD:
                 return R.string.btn_fast_forward;
+            case WearLayoutConfig.ACT_OMNITV:
+                return R.string.wear_action_omnitv;
             default:
                 return R.string.app_name;
         }
@@ -207,6 +260,8 @@ public final class WearDataSyncManager {
         switch (pageId) {
             case WearLayoutConfig.PAGE_NOW_PLAYING:
                 return R.string.wear_page_now_playing;
+            case WearLayoutConfig.PAGE_OMNITV:
+                return R.string.wear_page_omnitv;
             case WearLayoutConfig.PAGE_QUICK_ACTIONS:
                 return R.string.wear_page_quick_actions;
             case WearLayoutConfig.PAGE_APPS:
@@ -216,6 +271,81 @@ public final class WearDataSyncManager {
             case WearLayoutConfig.PAGE_REMOTE:
             default:
                 return R.string.wear_page_remote;
+        }
+    }
+
+    public static int iconResForOmniAction(String id) {
+        if (id == null) return R.drawable.ic_brightness;
+        switch (id) {
+            case WearLayoutConfig.OMNI_CYCLE_BRIGHTNESS:
+            case WearLayoutConfig.OMNI_BRIGHTNESS_SLIDER:
+            case WearLayoutConfig.OMNI_DIMMER:
+                return R.drawable.ic_brightness;
+            case WearLayoutConfig.OMNI_PAUSE_SCREEN_OFF:
+                return R.drawable.ic_play_pause;
+            case WearLayoutConfig.OMNI_BLACK_SCREEN:
+                return R.drawable.ic_power;
+            case WearLayoutConfig.OMNI_BLUE_LIGHT:
+            case WearLayoutConfig.OMNI_NIGHT_SCHEDULE:
+            case WearLayoutConfig.OMNI_OLED_SAVER:
+            case WearLayoutConfig.OMNI_SLEEP_TIMER:
+            case WearLayoutConfig.OMNI_MINDFUL_DELAY:
+                return R.drawable.ic_sleep;
+            case WearLayoutConfig.OMNI_GRAYSCALE:
+            case WearLayoutConfig.OMNI_TV_SLIDER:
+                return R.drawable.ic_tune;
+            case WearLayoutConfig.OMNI_CINE_MODE:
+            case WearLayoutConfig.OMNI_STILL_WATCHING:
+                return R.drawable.ic_tv;
+            case WearLayoutConfig.OMNI_CAPTIONS:
+                return R.drawable.ic_captions;
+            case WearLayoutConfig.OMNI_CLOCK:
+                return R.drawable.ic_info;
+            case WearLayoutConfig.OMNI_VOT:
+                return R.drawable.ic_mic;
+            case WearLayoutConfig.OMNI_SPEED:
+                return R.drawable.ic_fast_forward;
+            case WearLayoutConfig.OMNI_ADB_WIFI:
+                return R.drawable.ic_watch;
+            case WearLayoutConfig.OMNI_FIND_REMOTE:
+                return R.drawable.ic_find_remote;
+            case WearLayoutConfig.OMNI_AI_SUMMARY:
+                return R.drawable.ic_ai_spark;
+            case WearLayoutConfig.OMNI_TRANSLATE_SCREEN:
+                return R.drawable.ic_translate;
+            case WearLayoutConfig.OMNI_QUICK_MENU:
+            default:
+                return R.drawable.ic_grid_actions;
+        }
+    }
+
+    public static int labelResForOmniAction(String id) {
+        if (id == null) return R.string.wear_omni_cycle_brightness;
+        switch (id) {
+            case WearLayoutConfig.OMNI_CYCLE_BRIGHTNESS: return R.string.wear_omni_cycle_brightness;
+            case WearLayoutConfig.OMNI_BRIGHTNESS_SLIDER: return R.string.wear_omni_brightness_slider;
+            case WearLayoutConfig.OMNI_DIMMER: return R.string.wear_omni_dimmer;
+            case WearLayoutConfig.OMNI_PAUSE_SCREEN_OFF: return R.string.wear_omni_pause_screen_off;
+            case WearLayoutConfig.OMNI_BLACK_SCREEN: return R.string.wear_omni_black_screen;
+            case WearLayoutConfig.OMNI_BLUE_LIGHT: return R.string.wear_omni_blue_light;
+            case WearLayoutConfig.OMNI_GRAYSCALE: return R.string.wear_omni_grayscale;
+            case WearLayoutConfig.OMNI_CINE_MODE: return R.string.wear_omni_cine_mode;
+            case WearLayoutConfig.OMNI_CAPTIONS: return R.string.wear_omni_captions;
+            case WearLayoutConfig.OMNI_CLOCK: return R.string.wear_omni_clock;
+            case WearLayoutConfig.OMNI_NIGHT_SCHEDULE: return R.string.wear_omni_night_schedule;
+            case WearLayoutConfig.OMNI_OLED_SAVER: return R.string.wear_omni_oled_saver;
+            case WearLayoutConfig.OMNI_STILL_WATCHING: return R.string.wear_omni_still_watching;
+            case WearLayoutConfig.OMNI_VOT: return R.string.wear_omni_vot;
+            case WearLayoutConfig.OMNI_SPEED: return R.string.wear_omni_speed;
+            case WearLayoutConfig.OMNI_SLEEP_TIMER: return R.string.wear_omni_sleep_timer;
+            case WearLayoutConfig.OMNI_ADB_WIFI: return R.string.wear_omni_adb_wifi;
+            case WearLayoutConfig.OMNI_MINDFUL_DELAY: return R.string.wear_omni_mindful_delay;
+            case WearLayoutConfig.OMNI_AI_SUMMARY: return R.string.wear_omni_ai_summary;
+            case WearLayoutConfig.OMNI_TRANSLATE_SCREEN: return R.string.wear_omni_translate_screen;
+            case WearLayoutConfig.OMNI_TV_SLIDER: return R.string.wear_omni_tv_slider;
+            case WearLayoutConfig.OMNI_FIND_REMOTE: return R.string.wear_omni_find_remote;
+            case WearLayoutConfig.OMNI_QUICK_MENU: return R.string.wear_omni_quick_menu;
+            default: return R.string.wear_omni_cycle_brightness;
         }
     }
 }

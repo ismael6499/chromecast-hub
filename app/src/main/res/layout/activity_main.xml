@@ -43,6 +43,18 @@
                     android:textStyle="bold" />
 
                 <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnExtraActionsTop"
+                    style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="6dp"
+                    android:contentDescription="@string/cd_extra_actions"
+                    android:visibility="gone"
+                    app:backgroundTint="@color/ch_surface_elevated"
+                    app:icon="@drawable/ic_grid_actions"
+                    app:iconTint="@color/ch_primary" />
+
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnWearSettings"
                     style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
                     android:layout_width="40dp"
@@ -166,6 +178,31 @@
                         </LinearLayout>
 
                         <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnFindRemote"
+                            style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:layout_marginEnd="6dp"
+                            android:contentDescription="@string/cd_find_remote"
+                            android:visibility="gone"
+                            app:backgroundTint="@color/ch_surface_elevated"
+                            app:icon="@drawable/ic_find_remote"
+                            app:iconSize="18dp"
+                            app:iconTint="@color/ch_primary" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnQuickBrightness"
+                            style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:layout_marginEnd="6dp"
+                            android:contentDescription="@string/cd_quick_brightness"
+                            app:backgroundTint="@color/ch_surface_elevated"
+                            app:icon="@drawable/ic_brightness"
+                            app:iconSize="18dp"
+                            app:iconTint="@color/ch_primary" />
+
+                        <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnStatusAction"
                             style="@style/Widget.Material3.Button.TonalButton"
                             android:layout_width="wrap_content"
@@ -285,21 +322,54 @@
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnKeyboard"
                     style="@style/Widget.CastHub.RemoteIconButton"
-                    android:layout_width="wrap_content"
+                    android:layout_width="40dp"
                     android:layout_height="40dp"
-                    android:layout_marginStart="10dp"
-                    android:paddingHorizontal="14dp"
-                    android:text="@string/action_keyboard"
-                    android:textSize="12sp"
+                    android:layout_marginStart="8dp"
+                    android:contentDescription="@string/action_keyboard"
+                    android:minWidth="0dp"
+                    android:padding="0dp"
                     app:icon="@drawable/ic_keyboard"
+                    app:iconGravity="textStart"
+                    app:iconPadding="0dp"
+                    app:iconSize="18dp"
+                    app:iconTint="@color/ch_primary" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnPadSize"
+                    style="@style/Widget.CastHub.RemoteIconButton"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="6dp"
+                    android:contentDescription="@string/cd_pad_size"
+                    android:minWidth="0dp"
+                    android:padding="0dp"
+                    app:icon="@drawable/ic_tune"
+                    app:iconGravity="textStart"
+                    app:iconPadding="0dp"
+                    app:iconSize="18dp"
+                    app:iconTint="@color/ch_primary" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnExtraActionsPad"
+                    style="@style/Widget.CastHub.RemoteIconButton"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="6dp"
+                    android:contentDescription="@string/cd_extra_actions"
+                    android:minWidth="0dp"
+                    android:padding="0dp"
+                    app:icon="@drawable/ic_grid_actions"
+                    app:iconGravity="textStart"
+                    app:iconPadding="0dp"
                     app:iconSize="18dp"
                     app:iconTint="@color/ch_primary" />
             </LinearLayout>
 
             <!-- D-Pad / Touchpad Stage -->
             <FrameLayout
+                android:id="@+id/padStage"
                 android:layout_width="match_parent"
-                android:layout_height="244dp"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="14dp">
 
                 <!-- Classic D-Pad -->
@@ -380,7 +450,8 @@
                 <FrameLayout
                     android:id="@+id/containerTouchpad"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
+                    android:layout_height="286dp"
+                    android:layout_gravity="center_horizontal"
                     android:visibility="gone">
 
                     <com.nitsutech.casthub.ui.TouchpadView
@@ -392,176 +463,235 @@
                     <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_gravity="center"
+                        android:layout_gravity="bottom|center_horizontal"
+                        android:layout_marginBottom="12dp"
+                        android:alpha="0.65"
                         android:gravity="center"
                         android:orientation="vertical"
-                        android:paddingHorizontal="20dp">
+                        android:paddingHorizontal="18dp">
 
                         <TextView
                             android:id="@+id/tvTouchpadTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/touchpad_hint_title"
-                            android:textColor="@color/ch_primary"
-                            android:textSize="15sp"
+                            android:textColor="@color/ch_text_secondary"
+                            android:textSize="12sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/tvTouchpadSubtitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
+                            android:layout_marginTop="2dp"
                             android:gravity="center"
                             android:text="@string/touchpad_hint_subtitle"
                             android:textColor="@color/ch_text_secondary"
-                            android:textSize="12sp" />
+                            android:textSize="11sp" />
                     </LinearLayout>
                 </FrameLayout>
             </FrameLayout>
 
-            <!-- Navigation Row: Back, Home, Search, Power -->
+            <!-- Control Cluster: Vertical Volume Rocker Pill + 2x4 Circular Remote Buttons -->
             <LinearLayout
+                android:id="@+id/containerControlCluster"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnBack"
-                    style="@style/Widget.CastHub.RemoteIconButton"
-                    android:layout_width="0dp"
-                    android:layout_height="52dp"
-                    android:layout_marginEnd="8dp"
-                    android:layout_weight="1"
-                    android:contentDescription="@string/btn_back"
-                    app:icon="@drawable/ic_back"
-                    app:iconGravity="textStart"
-                    app:iconPadding="0dp" />
+                <!-- Vertical Volume Rocker Pill with Live Level Fill -->
+                <FrameLayout
+                    android:id="@+id/cardVolumeRocker"
+                    android:layout_width="68dp"
+                    android:layout_height="128dp"
+                    android:background="@drawable/bg_volume_rocker">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnHome"
-                    style="@style/Widget.CastHub.RemoteIconButton"
-                    android:layout_width="0dp"
-                    android:layout_height="52dp"
-                    android:layout_marginEnd="8dp"
-                    android:layout_weight="1"
-                    android:contentDescription="@string/btn_home"
-                    app:icon="@drawable/ic_home"
-                    app:iconGravity="textStart"
-                    app:iconPadding="0dp" />
+                    <com.nitsutech.casthub.ui.VolumeLevelFillView
+                        android:id="@+id/volumeLevelFillView"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnSearch"
-                    style="@style/Widget.CastHub.RemoteIconButton"
-                    android:layout_width="0dp"
-                    android:layout_height="52dp"
-                    android:layout_marginEnd="8dp"
-                    android:layout_weight="1"
-                    android:contentDescription="@string/btn_search"
-                    app:icon="@drawable/ic_search"
-                    app:iconGravity="textStart"
-                    app:iconPadding="0dp" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:gravity="center"
+                        android:orientation="vertical">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnPower"
-                    style="@style/Widget.CastHub.RemoteIconButton"
+                        <ImageButton
+                            android:id="@+id/btnVolUp"
+                            android:layout_width="match_parent"
+                            android:layout_height="0dp"
+                            android:layout_weight="1"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="@string/btn_vol_up"
+                            android:padding="10dp"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/ic_add"
+                            app:tint="@color/ch_text_primary" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:paddingVertical="2dp">
+
+                            <TextView
+                                android:id="@+id/tvVolumeRockerLabel"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:letterSpacing="0.08"
+                                android:text="@string/vol_rocker_label"
+                                android:textColor="@color/ch_text_secondary"
+                                android:textSize="10sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvVolumeRockerValue"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/vol_rocker_empty"
+                                android:textColor="@color/ch_text_primary"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <ImageButton
+                            android:id="@+id/btnVolDown"
+                            android:layout_width="match_parent"
+                            android:layout_height="0dp"
+                            android:layout_weight="1"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="@string/btn_vol_down"
+                            android:padding="10dp"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/ic_remove"
+                            app:tint="@color/ch_text_primary" />
+                    </LinearLayout>
+                </FrameLayout>
+
+                <!-- 2x4 Circular Navigation & Media Cluster -->
+                <LinearLayout
+                    android:id="@+id/containerButtonsGrid"
                     android:layout_width="0dp"
-                    android:layout_height="52dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
                     android:layout_weight="1"
-                    android:contentDescription="@string/btn_power"
-                    app:icon="@drawable/ic_power"
-                    app:iconGravity="textStart"
-                    app:iconPadding="0dp"
-                    app:iconTint="@color/ch_status_offline" />
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:id="@+id/rowButtons1"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnBack"
+                            style="@style/Widget.CastHub.RemoteCircleButton"
+                            android:layout_width="0dp"
+                            android:layout_height="58dp"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:contentDescription="@string/btn_back"
+                            app:icon="@drawable/ic_back" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnHome"
+                            style="@style/Widget.CastHub.RemoteCircleButton"
+                            android:layout_width="0dp"
+                            android:layout_height="58dp"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:contentDescription="@string/btn_home"
+                            app:icon="@drawable/ic_home" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSearch"
+                            style="@style/Widget.CastHub.RemoteCircleButton"
+                            android:layout_width="0dp"
+                            android:layout_height="58dp"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:contentDescription="@string/btn_search"
+                            app:icon="@drawable/ic_search" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPower"
+                            style="@style/Widget.CastHub.RemoteCircleButton"
+                            android:layout_width="0dp"
+                            android:layout_height="58dp"
+                            android:layout_weight="1"
+                            android:contentDescription="@string/btn_power"
+                            app:icon="@drawable/ic_power"
+                            app:iconTint="@color/ch_status_offline" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/rowButtons2"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnRewind"
+                            style="@style/Widget.CastHub.RemoteCircleButton"
+                            android:layout_width="0dp"
+                            android:layout_height="58dp"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:contentDescription="@string/btn_rewind"
+                            app:icon="@drawable/ic_rewind" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPlayPause"
+                            style="@style/Widget.CastHub.RemoteCircleButton"
+                            android:layout_width="0dp"
+                            android:layout_height="58dp"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:contentDescription="@string/btn_play_pause"
+                            app:backgroundTint="@color/ch_primary_container"
+                            app:icon="@drawable/ic_play_pause"
+                            app:iconTint="@color/ch_on_primary_container" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnFastForward"
+                            style="@style/Widget.CastHub.RemoteCircleButton"
+                            android:layout_width="0dp"
+                            android:layout_height="58dp"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:contentDescription="@string/btn_fast_forward"
+                            app:icon="@drawable/ic_fast_forward" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnMute"
+                            style="@style/Widget.CastHub.RemoteCircleButton"
+                            android:layout_width="0dp"
+                            android:layout_height="58dp"
+                            android:layout_weight="1"
+                            android:contentDescription="@string/btn_mute"
+                            app:icon="@drawable/ic_vol_mute" />
+                    </LinearLayout>
+                </LinearLayout>
             </LinearLayout>
 
-            <!-- Media Transport Row: Rewind, Play/Pause, Fast-Forward -->
-            <LinearLayout
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnExtraActionsBottom"
+                style="@style/Widget.Material3.Button.TonalButton"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="40dp"
                 android:layout_marginTop="10dp"
-                android:orientation="horizontal">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnRewind"
-                    style="@style/Widget.CastHub.RemoteIconButton"
-                    android:layout_width="0dp"
-                    android:layout_height="50dp"
-                    android:layout_marginEnd="8dp"
-                    android:layout_weight="1"
-                    android:contentDescription="@string/btn_rewind"
-                    app:icon="@drawable/ic_rewind"
-                    app:iconGravity="textStart"
-                    app:iconPadding="0dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnPlayPause"
-                    style="@style/Widget.CastHub.RemoteIconButton"
-                    android:layout_width="0dp"
-                    android:layout_height="50dp"
-                    android:layout_marginEnd="8dp"
-                    android:layout_weight="1.3"
-                    android:contentDescription="@string/btn_play_pause"
-                    app:backgroundTint="@color/ch_primary_container"
-                    app:icon="@drawable/ic_play_pause"
-                    app:iconGravity="textStart"
-                    app:iconPadding="0dp"
-                    app:iconTint="@color/ch_on_primary_container" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnFastForward"
-                    style="@style/Widget.CastHub.RemoteIconButton"
-                    android:layout_width="0dp"
-                    android:layout_height="50dp"
-                    android:layout_weight="1"
-                    android:contentDescription="@string/btn_fast_forward"
-                    app:icon="@drawable/ic_fast_forward"
-                    app:iconGravity="textStart"
-                    app:iconPadding="0dp" />
-            </LinearLayout>
-
-            <!-- Volume Row: Vol -, Mute, Vol + -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:orientation="horizontal">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnVolDown"
-                    style="@style/Widget.CastHub.RemoteIconButton"
-                    android:layout_width="0dp"
-                    android:layout_height="50dp"
-                    android:layout_marginEnd="8dp"
-                    android:layout_weight="1"
-                    android:text="@string/btn_vol_down"
-                    android:textSize="13sp"
-                    app:icon="@drawable/ic_vol_down"
-                    app:iconSize="18dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnMute"
-                    style="@style/Widget.CastHub.RemoteIconButton"
-                    android:layout_width="0dp"
-                    android:layout_height="50dp"
-                    android:layout_marginEnd="8dp"
-                    android:layout_weight="1"
-                    android:contentDescription="@string/btn_mute"
-                    app:icon="@drawable/ic_vol_mute"
-                    app:iconGravity="textStart"
-                    app:iconPadding="0dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnVolUp"
-                    style="@style/Widget.CastHub.RemoteIconButton"
-                    android:layout_width="0dp"
-                    android:layout_height="50dp"
-                    android:layout_weight="1"
-                    android:text="@string/btn_vol_up"
-                    android:textSize="13sp"
-                    app:icon="@drawable/ic_vol_up"
-                    app:iconSize="18dp" />
-            </LinearLayout>
+                android:text="@string/action_extra_controls"
+                android:textSize="12sp"
+                android:visibility="gone"
+                app:backgroundTint="@color/ch_surface_elevated"
+                app:cornerRadius="20dp"
+                app:icon="@drawable/ic_grid_actions"
+                app:iconSize="16dp" />
 
             <!-- TV Companion Hub Card placed below remote controls so D-Pad/Touchpad never shifts -->
             <com.google.android.material.card.MaterialCardView
@@ -605,10 +735,14 @@
 
                             <TextView
                                 android:id="@+id/tvMediaTitle"
-                                android:layout_width="wrap_content"
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:ellipsize="end"
-                                android:maxLines="1"
+                                android:ellipsize="marquee"
+                                android:focusable="true"
+                                android:focusableInTouchMode="true"
+                                android:marqueeRepeatLimit="marquee_forever"
+                                android:scrollHorizontally="true"
+                                android:singleLine="true"
                                 android:text="@string/companion_now_playing_idle"
                                 android:textColor="@color/ch_text_primary"
                                 android:textSize="13sp"
@@ -616,10 +750,14 @@
 
                             <TextView
                                 android:id="@+id/tvMediaSubtitle"
-                                android:layout_width="wrap_content"
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:ellipsize="end"
-                                android:maxLines="1"
+                                android:ellipsize="marquee"
+                                android:focusable="true"
+                                android:focusableInTouchMode="true"
+                                android:marqueeRepeatLimit="marquee_forever"
+                                android:scrollHorizontally="true"
+                                android:singleLine="true"
                                 android:text="@string/companion_now_playing_sub"
                                 android:textColor="@color/ch_text_secondary"
                                 android:textSize="11sp" />
@@ -680,6 +818,20 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnYoutubeQueue"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="34dp"
+                            android:layout_marginEnd="6dp"
+                            android:minWidth="0dp"
+                            android:paddingHorizontal="10dp"
+                            android:text="@string/yt_queue_btn"
+                            android:textSize="11sp"
+                            android:visibility="gone"
+                            app:backgroundTint="@color/ch_primary_container"
+                            app:cornerRadius="17dp" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnTogglePreview"

@@ -8,16 +8,24 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.nitsutech.casthub.CastHubApp;
 import com.nitsutech.casthub.companion.CompanionClient;
+import com.nitsutech.casthub.companion.OmniTvClient;
+import com.nitsutech.casthub.core.model.TvConnectionState;
+import com.nitsutech.casthub.core.model.TvLiveStatus;
 import com.nitsutech.casthub.core.model.TvProfile;
 import com.nitsutech.casthub.core.proto.RemoteMessages;
 import com.nitsutech.casthub.core.protocol.RemoteSession;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Receives remote control bridge commands and sync requests from the Wear OS watch over Bluetooth DataLayer.
  */
 public class PhoneWearListenerService extends WearableListenerService {
+    private static final long OFFLINE_AUTO_RETRY_MS = 20000L;
+    private static final Map<String, Long> LAST_AUTO_CONNECT_MS = new ConcurrentHashMap<>();
+
     @Override
     public void onMessageReceived(@NonNull MessageEvent messageEvent) {
         String path = messageEvent.getPath();
@@ -25,6 +33,13 @@ public class PhoneWearListenerService extends WearableListenerService {
 
         if (WearDataSyncManager.MSG_PATH_REQUEST_SYNC.equals(path)) {
             WearDataSyncManager.syncToWatch(this, app.getProfileStore(), app.getCertificateManager(), null);
+            ensureActiveTvConnectingIfNeeded(app, true);
+            pushActiveStatus(app);
+            return;
+        }
+
+        if (WearDataSyncManager.MSG_PATH_REQUEST_STATE.equals(path)) {
+            ensureActiveTvConnectingIfNeeded(app, false);
             pushActiveStatus(app);
             return;
         }
@@ -50,6 +65,16 @@ public class PhoneWearListenerService extends WearableListenerService {
         if ("SELECT_TV".equals(type) && target != null) {
             app.getProfileStore().setLastActiveTvId(target.getId());
             app.getSessionPool().connectActiveTv(target);
+            pushActiveStatus(app);
+            return;
+        }
+
+        if ("RECONNECT".equals(type) && target != null) {
+            LAST_AUTO_CONNECT_MS.put(target.getId(), System.currentTimeMillis());
+            app.getSessionPool().reconnectIfKnown(target);
+            if (app.getSessionPool().getState(target.getId()) == TvConnectionState.DISCONNECTED) {
+                app.getSessionPool().connectActiveTv(target);
+            }
             pushActiveStatus(app);
             return;
         }
@@ -110,9 +135,33 @@ public class PhoneWearListenerService extends WearableListenerService {
             case "LAUNCH_APP": {
                 String appLink = getStr(cmd, "appLink");
                 if (!appLink.isEmpty()) {
-                    RemoteSession session = app.getSessionPool().getOrCreateSession(target);
-                    if (session.ensureConnected(3500L)) {
-                        session.launchApp(appLink);
+                    boolean launched = false;
+                    if (appLink.startsWith("market://launch?id=")) {
+                        String pkg = appLink.substring("market://launch?id=".length());
+                        try {
+                            launched = app.getCompanionClient().launchApp(target.getHost(), pkg);
+                        } catch (Exception ignored) {
+                        }
+                        if (!launched && target.hasOmniTvToken()) {
+                            try {
+                                JsonObject extras = new JsonObject();
+                                extras.addProperty("packageName", pkg);
+                                app.getOmniTvClient().sendAction(
+                                        target.getEffectiveOmniTvHost(),
+                                        target.getOmnitvPort(),
+                                        target.getOmnitvToken(),
+                                        "launch_app",
+                                        extras);
+                                launched = true;
+                            } catch (Exception ignored) {
+                            }
+                        }
+                    }
+                    if (!launched) {
+                        RemoteSession session = app.getSessionPool().getOrCreateSession(target);
+                        if (session.ensureConnected(3500L)) {
+                            session.launchApp(appLink);
+                        }
                     }
                 }
                 break;
@@ -155,14 +204,93 @@ public class PhoneWearListenerService extends WearableListenerService {
                 }
                 break;
             }
+            case "OMNITV_GET_STATE": {
+                if (target.hasOmniTvToken()) {
+                    try {
+                        OmniTvClient.OmniState st = app.getOmniTvClient().fetchState(
+                                target.getEffectiveOmniTvHost(), target.getOmnitvPort(), target.getOmnitvToken());
+                        pushActiveStatusWithOmni(app, target, st);
+                    } catch (Exception ignored) {
+                    }
+                }
+                break;
+            }
+            case "OMNITV_ACTION": {
+                String omniAct = getStr(cmd, "action");
+                if (!omniAct.isEmpty() && target.hasOmniTvToken()) {
+                    try {
+                        OmniTvClient.OmniState st = app.getOmniTvClient().sendAction(
+                                target.getEffectiveOmniTvHost(), target.getOmnitvPort(), target.getOmnitvToken(), omniAct);
+                        pushActiveStatusWithOmni(app, target, st);
+                    } catch (Exception ignored) {
+                    }
+                }
+                break;
+            }
+            case "OMNITV_BRIGHTNESS": {
+                if (target.hasOmniTvToken()) {
+                    int pct = cmd.has("pct") ? cmd.get("pct").getAsInt() : -1;
+                    Boolean enabled = cmd.has("enabled") && !cmd.get("enabled").isJsonNull()
+                            ? cmd.get("enabled").getAsBoolean() : null;
+                    Integer mode = cmd.has("mode") && !cmd.get("mode").isJsonNull()
+                            ? cmd.get("mode").getAsInt() : null;
+                    boolean showHud = !cmd.has("showHud") || cmd.get("showHud").getAsBoolean();
+                    try {
+                        OmniTvClient.OmniState st = app.getOmniTvClient().setBrightness(
+                                target.getEffectiveOmniTvHost(), target.getOmnitvPort(), target.getOmnitvToken(),
+                                pct, enabled, mode, showHud);
+                        pushActiveStatusWithOmni(app, target, st);
+                    } catch (Exception ignored) {
+                    }
+                }
+                break;
+            }
+            case "OMNITV_SLEEP_TIMER": {
+                if (target.hasOmniTvToken()) {
+                    int mins = cmd.has("minutes") ? cmd.get("minutes").getAsInt() : 0;
+                    try {
+                        OmniTvClient.OmniState st = app.getOmniTvClient().setSleepTimer(
+                                target.getEffectiveOmniTvHost(), target.getOmnitvPort(), target.getOmnitvToken(), mins);
+                        pushActiveStatusWithOmni(app, target, st);
+                    } catch (Exception ignored) {
+                    }
+                }
+                break;
+            }
             default:
                 break;
         }
     }
 
-    private void pushActiveStatus(CastHubApp app) {
+    private void ensureActiveTvConnectingIfNeeded(CastHubApp app, boolean forceRetryOffline) {
         TvProfile active = app.getProfileStore().getActiveOrFirstTv();
         if (active == null) return;
+        RemoteSession session = app.getSessionPool().getOrCreateSession(active);
+        TvConnectionState state = session.getState();
+        long now = System.currentTimeMillis();
+        if (state == TvConnectionState.DISCONNECTED) {
+            LAST_AUTO_CONNECT_MS.put(active.getId(), now);
+            session.connectAsync();
+        } else if (state == TvConnectionState.OFFLINE) {
+            Long last = LAST_AUTO_CONNECT_MS.get(active.getId());
+            if (forceRetryOffline || last == null || (now - last) >= OFFLINE_AUTO_RETRY_MS) {
+                LAST_AUTO_CONNECT_MS.put(active.getId(), now);
+                session.connectAsync();
+            }
+        }
+    }
+
+    private void pushActiveStatusWithOmni(CastHubApp app, TvProfile active, OmniTvClient.OmniState omniState) {
+        WearDataSyncManager.pushLiveStateToWatch(
+                this, active, app.getSessionPool().getState(active.getId()), null, omniState);
+    }
+
+    private void pushActiveStatus(CastHubApp app) {
+        TvProfile active = app.getProfileStore().getActiveOrFirstTv();
+        if (active == null) {
+            WearDataSyncManager.pushConnectionStateToWatch(this, null, TvConnectionState.DISCONNECTED);
+            return;
+        }
         CompanionClient.CompanionStatus cs = null;
         try {
             cs = app.getCompanionClient().fetchStatus(active.getHost());
@@ -180,6 +308,21 @@ public class PhoneWearListenerService extends WearableListenerService {
         }
         WearDataSyncManager.pushLiveStateToWatch(
                 this, active, app.getSessionPool().getState(active.getId()), cs);
+    }
+
+    private static boolean isOfficialYouTubeForeground(CastHubApp app, TvProfile target) {
+        TvLiveStatus live = app.getSessionPool().getLiveStatus(target.getId());
+        if (live != null && "com.google.android.youtube.tv".equals(live.getCurrentAppPackage())) {
+            return true;
+        }
+        try {
+            CompanionClient.CompanionStatus cs = app.getCompanionClient().fetchStatus(target.getHost());
+            if (cs != null && "com.google.android.youtube.tv".equals(cs.foregroundPackage)) {
+                return true;
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
     }
 
     private static String getStr(JsonObject obj, String key) {

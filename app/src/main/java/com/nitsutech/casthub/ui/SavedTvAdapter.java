@@ -1,6 +1,7 @@
 package com.nitsutech.casthub.ui;
 
 import android.annotation.SuppressLint;
+import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
@@ -27,17 +28,26 @@ import java.util.List;
 public final class SavedTvAdapter extends RecyclerView.Adapter<SavedTvAdapter.ViewHolder> {
     public interface Listener {
         void onImeChanged(TvProfile tv, boolean enabled);
+        void onOmniTvClicked(TvProfile tv);
         void onRepairClicked(TvProfile tv);
         void onRenameClicked(TvProfile tv);
         void onDeleteClicked(TvProfile tv);
         void onStartDrag(RecyclerView.ViewHolder holder);
+        void onOrderChanged(List<String> orderedIds);
     }
 
     private final List<TvProfile> items = new ArrayList<>();
     private final Listener listener;
+    private boolean reorderMode;
 
     public SavedTvAdapter(Listener listener) {
         this.listener = listener;
+    }
+
+    public void setReorderMode(boolean reorderMode) {
+        if (this.reorderMode == reorderMode) return;
+        this.reorderMode = reorderMode;
+        notifyDataSetChanged();
     }
 
     public void setItems(List<TvProfile> tvs) {
@@ -84,12 +94,48 @@ public final class SavedTvAdapter extends RecyclerView.Adapter<SavedTvAdapter.Vi
         h.switchIme.setChecked(tv.isImeEnabled());
         h.switchIme.setOnCheckedChangeListener((btn, isChecked) -> listener.onImeChanged(tv, isChecked));
 
+        h.btnOmniTv.setOnClickListener(v -> listener.onOmniTvClicked(tv));
         h.btnRepair.setOnClickListener(v -> listener.onRepairClicked(tv));
         h.btnRename.setOnClickListener(v -> listener.onRenameClicked(tv));
         h.btnDelete.setOnClickListener(v -> listener.onDeleteClicked(tv));
 
+        h.dragHandle.setVisibility(reorderMode ? View.VISIBLE : View.GONE);
+        h.btnMoveUp.setVisibility(reorderMode ? View.VISIBLE : View.GONE);
+        h.btnMoveDown.setVisibility(reorderMode ? View.VISIBLE : View.GONE);
+        h.btnOmniTv.setVisibility(reorderMode ? View.GONE : View.VISIBLE);
+        h.btnRepair.setVisibility(reorderMode ? View.GONE : View.VISIBLE);
+        h.btnRename.setVisibility(reorderMode ? View.GONE : View.VISIBLE);
+        h.btnDelete.setVisibility(reorderMode ? View.GONE : View.VISIBLE);
+        h.switchIme.setVisibility(reorderMode ? View.GONE : View.VISIBLE);
+
+        boolean canMoveUp = position > 0;
+        boolean canMoveDown = position < items.size() - 1;
+        h.btnMoveUp.setEnabled(canMoveUp);
+        h.btnMoveUp.setAlpha(canMoveUp ? 1f : 0.3f);
+        h.btnMoveUp.setOnClickListener(v -> {
+            int pos = h.getBindingAdapterPosition();
+            if (pos > 0 && onItemMove(pos, pos - 1)) {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                notifyItemChanged(pos);
+                notifyItemChanged(pos - 1);
+                listener.onOrderChanged(getOrderedIds());
+            }
+        });
+
+        h.btnMoveDown.setEnabled(canMoveDown);
+        h.btnMoveDown.setAlpha(canMoveDown ? 1f : 0.3f);
+        h.btnMoveDown.setOnClickListener(v -> {
+            int pos = h.getBindingAdapterPosition();
+            if (pos >= 0 && pos < items.size() - 1 && onItemMove(pos, pos + 1)) {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                notifyItemChanged(pos);
+                notifyItemChanged(pos + 1);
+                listener.onOrderChanged(getOrderedIds());
+            }
+        });
+
         h.dragHandle.setOnTouchListener((v, event) -> {
-            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            if (reorderMode && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
                 listener.onStartDrag(h);
             }
             return false;
@@ -105,6 +151,9 @@ public final class SavedTvAdapter extends RecyclerView.Adapter<SavedTvAdapter.Vi
         final ImageView dragHandle;
         final TextView tvName;
         final TextView tvHost;
+        final ImageButton btnMoveUp;
+        final ImageButton btnMoveDown;
+        final MaterialButton btnOmniTv;
         final MaterialButton btnRepair;
         final ImageButton btnRename;
         final ImageButton btnDelete;
@@ -115,6 +164,9 @@ public final class SavedTvAdapter extends RecyclerView.Adapter<SavedTvAdapter.Vi
             dragHandle = itemView.findViewById(R.id.ivSavedDragHandle);
             tvName = itemView.findViewById(R.id.tvSavedName);
             tvHost = itemView.findViewById(R.id.tvSavedHost);
+            btnMoveUp = itemView.findViewById(R.id.btnSavedMoveUp);
+            btnMoveDown = itemView.findViewById(R.id.btnSavedMoveDown);
+            btnOmniTv = itemView.findViewById(R.id.btnSavedOmniTv);
             btnRepair = itemView.findViewById(R.id.btnSavedRepair);
             btnRename = itemView.findViewById(R.id.btnSavedRename);
             btnDelete = itemView.findViewById(R.id.btnSavedDelete);

@@ -3,19 +3,47 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:paddingHorizontal="12dp"
-    android:paddingTop="24dp"
+    android:paddingHorizontal="10dp"
+    android:paddingTop="4dp"
     android:paddingBottom="6dp">
+
+    <!-- Active TV pill (1st sphere only; tap to switch TV) -->
+    <TextView
+        android:id="@+id/tvWearHeaderTv"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_wear_pill_disconnected"
+        android:clickable="true"
+        android:contentDescription="@string/cd_switch_tv"
+        android:drawablePadding="5dp"
+        android:elevation="4dp"
+        android:ellipsize="end"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:maxLines="1"
+        android:maxWidth="140dp"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="3dp"
+        android:text="@string/app_name"
+        android:textColor="#FCA5A5"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        app:drawableStartCompat="@drawable/ic_wear_status_dot"
+        app:drawableTint="#F87171"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
 
     <!-- 4 Configurable Corner Quick Action Buttons -->
     <ImageButton
         android:id="@+id/btnCorner0"
         android:layout_width="32dp"
         android:layout_height="32dp"
-        android:layout_marginStart="12dp"
-        android:layout_marginTop="2dp"
+        android:layout_marginStart="10dp"
+        android:layout_marginTop="20dp"
         android:background="@drawable/bg_wear_circle_dark"
         android:contentDescription="@string/cd_corner_action"
+        android:elevation="4dp"
         android:padding="7dp"
         android:scaleType="fitCenter"
         app:layout_constraintStart_toStartOf="parent"
@@ -26,10 +54,11 @@
         android:id="@+id/btnCorner1"
         android:layout_width="32dp"
         android:layout_height="32dp"
-        android:layout_marginTop="2dp"
-        android:layout_marginEnd="12dp"
+        android:layout_marginTop="20dp"
+        android:layout_marginEnd="10dp"
         android:background="@drawable/bg_wear_circle_dark"
         android:contentDescription="@string/cd_corner_action"
+        android:elevation="4dp"
         android:padding="7dp"
         android:scaleType="fitCenter"
         app:layout_constraintEnd_toEndOf="parent"
@@ -44,6 +73,7 @@
         android:layout_marginBottom="4dp"
         android:background="@drawable/bg_wear_circle_dark"
         android:contentDescription="@string/cd_corner_action"
+        android:elevation="4dp"
         android:padding="7dp"
         android:scaleType="fitCenter"
         app:layout_constraintBottom_toBottomOf="parent"
@@ -58,6 +88,7 @@
         android:layout_marginBottom="4dp"
         android:background="@drawable/bg_wear_circle_dark"
         android:contentDescription="@string/cd_corner_action"
+        android:elevation="4dp"
         android:padding="7dp"
         android:scaleType="fitCenter"
         app:layout_constraintBottom_toBottomOf="parent"
@@ -70,10 +101,10 @@
         android:layout_width="132dp"
         android:layout_height="122dp"
         android:background="@drawable/bg_wear_surface_card"
-        app:layout_constraintBottom_toTopOf="@id/btnWearMoreActions"
+        app:layout_constraintBottom_toTopOf="@id/layoutWearBottomPills"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
+        app:layout_constraintTop_toBottomOf="@id/tvWearHeaderTv">
 
         <ImageButton
             android:id="@+id/btnWearUp"
@@ -144,14 +175,17 @@
     <!-- Central Touchpad / Mouse Mode Card -->
     <FrameLayout
         android:id="@+id/wearTouchpadContainer"
-        android:layout_width="132dp"
-        android:layout_height="122dp"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginHorizontal="14dp"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="4dp"
         android:background="@drawable/bg_wear_surface_card"
         android:visibility="gone"
-        app:layout_constraintBottom_toTopOf="@id/btnWearMoreActions"
+        app:layout_constraintBottom_toTopOf="@id/layoutWearBottomPills"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
+        app:layout_constraintTop_toBottomOf="@id/tvWearHeaderTv">
 
         <com.nitsutech.casthub.wear.ui.WearTouchpadView
             android:id="@+id/wearTouchpadView"
@@ -164,31 +198,56 @@
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:gravity="center"
-            android:paddingHorizontal="10dp"
+            android:paddingHorizontal="18dp"
             android:text="@string/touchpad_label"
             android:textColor="#9AA6B8"
-            android:textSize="10sp" />
+            android:textSize="11sp" />
     </FrameLayout>
 
-    <!-- Bottom-center Apps Pill -->
-    <TextView
-        android:id="@+id/btnWearMoreActions"
+    <!-- Bottom-center Quick OmniTV & Apps Pills -->
+    <LinearLayout
+        android:id="@+id/layoutWearBottomPills"
         android:layout_width="wrap_content"
-        android:layout_height="28dp"
+        android:layout_height="wrap_content"
         android:layout_marginBottom="2dp"
-        android:background="@drawable/bg_wear_pill"
-        android:clickable="true"
-        android:contentDescription="@string/cd_apps_grid"
-        android:focusable="true"
         android:gravity="center"
-        android:minWidth="74dp"
-        android:paddingHorizontal="16dp"
-        android:text="@string/apps_pill"
-        android:textColor="#FFFFFF"
-        android:textSize="12sp"
-        android:textStyle="bold"
+        android:orientation="horizontal"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
+        app:layout_constraintStart_toStartOf="parent">
+
+        <TextView
+            android:id="@+id/btnWearOpenOmni"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:layout_marginEnd="4dp"
+            android:background="@drawable/bg_wear_pill_blue"
+            android:clickable="true"
+            android:contentDescription="@string/cd_open_omnitv"
+            android:focusable="true"
+            android:gravity="center"
+            android:minWidth="46dp"
+            android:paddingHorizontal="10dp"
+            android:text="@string/omni_pill"
+            android:textColor="#041E2B"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnWearMoreActions"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:background="@drawable/bg_wear_pill"
+            android:clickable="true"
+            android:contentDescription="@string/cd_apps_grid"
+            android:focusable="true"
+            android:gravity="center"
+            android:minWidth="46dp"
+            android:paddingHorizontal="10dp"
+            android:text="@string/apps_pill"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

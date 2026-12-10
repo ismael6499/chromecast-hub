@@ -19,14 +19,38 @@
             android:textStyle="bold" />
 
         <!-- Saved TVs -->
-        <TextView
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="@string/section_saved_tvs"
-            android:textColor="@color/ch_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/section_saved_tvs"
+                android:textColor="@color/ch_primary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnToggleReorderTvs"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:contentDescription="@string/cd_toggle_reorder_tvs"
+                android:minWidth="0dp"
+                android:paddingHorizontal="10dp"
+                android:text="@string/action_reorder_tvs"
+                android:textSize="11sp"
+                android:visibility="gone"
+                app:backgroundTint="@color/ch_surface_elevated"
+                app:cornerRadius="16dp"
+                app:icon="@drawable/ic_edit"
+                app:iconSize="14dp" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvSavedEmpty"
@@ -42,8 +66,8 @@
             android:id="@+id/tvSavedReorderHint"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="@string/hint_drag_reorder_tvs"
+            android:layout_marginTop="4dp"
+            android:text="@string/hint_reorder_tvs_active"
             android:textColor="@color/ch_text_secondary"
             android:textSize="11sp"
             android:visibility="gone" />

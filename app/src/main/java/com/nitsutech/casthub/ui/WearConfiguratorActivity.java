@@ -28,6 +28,7 @@ public class WearConfiguratorActivity extends AppCompatActivity {
     private WearLayoutConfig config;
     private WearConfigItemAdapter pagesAdapter;
     private WearConfigItemAdapter buttonsAdapter;
+    private WearConfigItemAdapter omniButtonsAdapter;
     private int selectedPreviewTab = R.id.btnPreviewRemote;
 
     @Override
@@ -125,6 +126,25 @@ public class WearConfiguratorActivity extends AppCompatActivity {
                 });
         binding.rvWearButtons.setAdapter(buttonsAdapter);
         buttonsHelper[0] = attachDragHelper(binding.rvWearButtons, buttonsAdapter);
+
+        binding.rvWearOmniButtons.setLayoutManager(new LinearLayoutManager(this));
+        ItemTouchHelper[] omniHelper = new ItemTouchHelper[1];
+        omniButtonsAdapter = new WearConfigItemAdapter(
+                config.getOmniButtons(),
+                WearConfigItemAdapter.MODE_OMNI_BUTTON,
+                new WearConfigItemAdapter.Listener() {
+                    @Override
+                    public void onConfigChanged() {
+                        onConfigEdited();
+                    }
+
+                    @Override
+                    public void onStartDrag(RecyclerView.ViewHolder holder) {
+                        omniHelper[0].startDrag(holder);
+                    }
+                });
+        binding.rvWearOmniButtons.setAdapter(omniButtonsAdapter);
+        omniHelper[0] = attachDragHelper(binding.rvWearOmniButtons, omniButtonsAdapter);
     }
 
     private ItemTouchHelper attachDragHelper(RecyclerView rv, WearConfigItemAdapter adapter) {

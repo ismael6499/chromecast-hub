@@ -3,11 +3,16 @@ package com.nitsutech.casthub;
 import android.app.Application;
 
 import com.nitsutech.casthub.companion.CompanionClient;
+import com.nitsutech.casthub.companion.OmniTvClient;
 import com.nitsutech.casthub.core.crypto.TvCertificateManager;
+import com.nitsutech.casthub.core.model.TvConnectionState;
+import com.nitsutech.casthub.core.model.TvLiveStatus;
 import com.nitsutech.casthub.core.model.TvProfile;
+import com.nitsutech.casthub.core.protocol.RemoteSession;
 import com.nitsutech.casthub.core.protocol.RemoteSessionPool;
 import com.nitsutech.casthub.core.storage.TvProfileStore;
 import com.nitsutech.casthub.discovery.NsdDiscoveryManager;
+import com.nitsutech.casthub.wear.WearDataSyncManager;
 
 import java.io.File;
 
@@ -20,6 +25,7 @@ public class CastHubApp extends Application {
     private RemoteSessionPool sessionPool;
     private NsdDiscoveryManager discoveryManager;
     private CompanionClient companionClient;
+    private OmniTvClient omniTvClient;
 
     @Override
     public void onCreate() {
@@ -32,6 +38,21 @@ public class CastHubApp extends Application {
         sessionPool = new RemoteSessionPool(certificateManager);
         discoveryManager = new NsdDiscoveryManager(this);
         companionClient = new CompanionClient();
+        omniTvClient = new OmniTvClient();
+
+        sessionPool.addListener(new RemoteSession.Listener() {
+            @Override
+            public void onStateChanged(String tvId, TvConnectionState state, String errorMessage) {
+                TvProfile active = profileStore.getActiveOrFirstTv();
+                if (active != null && active.getId().equals(tvId)) {
+                    WearDataSyncManager.pushConnectionStateToWatch(CastHubApp.this, active, state);
+                }
+            }
+
+            @Override
+            public void onLiveStatusChanged(String tvId, TvLiveStatus status) {
+            }
+        });
 
         discoveryManager.addListener(services -> {
             for (NsdDiscoveryManager.DiscoveredTv discovered : services) {
@@ -66,5 +87,9 @@ public class CastHubApp extends Application {
 
     public CompanionClient getCompanionClient() {
         return companionClient;
+    }
+
+    public OmniTvClient getOmniTvClient() {
+        return omniTvClient;
     }
 }

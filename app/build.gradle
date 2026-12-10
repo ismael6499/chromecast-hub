@@ -10,8 +10,8 @@ android {
         applicationId "com.nitsutech.casthub"
         minSdk 26
         targetSdk 34
-        versionCode 9
-        versionName "1.2.6"
+        versionCode 28
+        versionName "1.3.13"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
