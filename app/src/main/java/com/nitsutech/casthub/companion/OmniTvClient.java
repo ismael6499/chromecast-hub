@@ -174,6 +174,10 @@ public final class OmniTvClient {
         return gson.fromJson(json, OmniState.class);
     }
 
+    public OmniState dictateText(String host, int port, String token) throws IOException {
+        return sendAction(host, port, token, "dictate_text");
+    }
+
     public OmniState sendAction(String host, int port, String token, String action) throws IOException {
         return sendAction(host, port, token, action, null);
     }

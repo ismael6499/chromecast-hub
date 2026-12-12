@@ -717,6 +717,10 @@ public class ExtraActionsBottomSheet extends BottomSheetDialogFragment {
                 if (longClick) openOmniConfig(OmniTvConfigBottomSheet.TAB_AI_VOT);
                 else runOmniAction("open_ai_summary");
                 return true;
+            case ExtraActionsPrefs.ACT_OMNI_DICTATION:
+                if (longClick) openOmniConfig(OmniTvConfigBottomSheet.TAB_AI_VOT);
+                else runOmniAction("dictate_text");
+                return true;
             case ExtraActionsPrefs.ACT_OMNI_TRANSLATE_SCREEN:
                 if (longClick) openOmniConfig(OmniTvConfigBottomSheet.TAB_AI_VOT);
                 else runOmniAction("translate_screen");
@@ -1011,7 +1015,9 @@ public class ExtraActionsBottomSheet extends BottomSheetDialogFragment {
         String token = tv.getOmnitvToken();
         executor.execute(() -> {
             try {
-                OmniTvClient.OmniState st = app.getOmniTvClient().sendAction(host, port, token, action, extras);
+                OmniTvClient.OmniState st = "dictate_text".equals(action)
+                        ? app.getOmniTvClient().dictateText(host, port, token)
+                        : app.getOmniTvClient().sendAction(host, port, token, action, extras);
                 mainHandler.post(() -> {
                     if (!isAdded()) return;
                     if (st != null) {

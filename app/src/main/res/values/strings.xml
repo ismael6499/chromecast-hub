@@ -293,6 +293,7 @@
     <string name="extra_act_omni_still_watching">Still Watch?</string>
     <string name="extra_act_omni_sleep_timer">Sleep Timer</string>
     <string name="extra_act_omni_ai_summary">AI Video Chat</string>
+    <string name="extra_act_omni_dictation">Voice Dictation</string>
     <string name="extra_act_omni_translate_screen">Translate Scr</string>
     <string name="extra_act_omni_text_translator">Comments AI</string>
     <string name="extra_act_omni_vot">Live VOT</string>
@@ -761,4 +762,10 @@
     <string name="yt_subs_msg_enabled">Captions set: %1$s</string>
     <string name="yt_subs_msg_disabled">Captions turned off</string>
     <string name="yt_subs_err_generic">Could not update captions: %1$s</string>
+    <string name="omnitv_cfg_dictation_section">Voice Dictation</string>
+    <string name="omnitv_cfg_dictation_review">Review before inserting</string>
+    <string name="omnitv_cfg_dictation_language">Dictation language</string>
+    <string name="omnitv_cfg_dictation_korean">Allow Korean in auto detection</string>
+    <string name="omnitv_cfg_dictation_japanese">Allow Japanese in auto detection</string>
+    <string-array name="omnitv_dictation_languages"><item>Auto (Spanish + English)</item><item>Spanish</item><item>English</item><item>Korean</item><item>Japanese</item></string-array>
 </resources>

@@ -55,6 +55,7 @@ public final class ExtraActionsPrefs {
     public static final String ACT_OMNI_STILL_WATCHING = "omni_still_watching";
     public static final String ACT_OMNI_SLEEP_TIMER = "omni_sleep_timer";
     public static final String ACT_OMNI_AI_SUMMARY = "omni_ai_summary";
+    public static final String ACT_OMNI_DICTATION = "omni_dictation";
     public static final String ACT_OMNI_TRANSLATE_SCREEN = "omni_translate_screen";
     public static final String ACT_OMNI_TEXT_TRANSLATOR = "omni_text_translator";
     public static final String ACT_OMNI_VOT = "omni_vot";
@@ -131,6 +132,7 @@ public final class ExtraActionsPrefs {
             new ActionDef(ACT_OMNI_BLACK_SCREEN, R.string.extra_act_omni_black_screen, R.drawable.ic_power, SOURCE_OMNITV, true),
             new ActionDef(ACT_OMNI_PAUSE_SCREEN_OFF, R.string.extra_act_omni_pause_screen_off, R.drawable.ic_play_pause, SOURCE_OMNITV, true),
             new ActionDef(ACT_OMNI_AI_SUMMARY, R.string.extra_act_omni_ai_summary, R.drawable.ic_ai_spark, SOURCE_OMNITV, true),
+            new ActionDef(ACT_OMNI_DICTATION, R.string.extra_act_omni_dictation, R.drawable.ic_mic, SOURCE_OMNITV, true),
             new ActionDef(ACT_OMNI_TRANSLATE_SCREEN, R.string.extra_act_omni_translate_screen, R.drawable.ic_translate, SOURCE_OMNITV, true),
             new ActionDef(ACT_OMNI_TEXT_TRANSLATOR, R.string.extra_act_omni_text_translator, R.drawable.ic_translate, SOURCE_OMNITV, true),
             new ActionDef(ACT_OMNI_VOT, R.string.extra_act_omni_vot, R.drawable.ic_mic, SOURCE_OMNITV, true),

@@ -293,6 +293,7 @@
     <string name="extra_act_omni_still_watching">¿Sigues ahí?</string>
     <string name="extra_act_omni_sleep_timer">Sleep Timer</string>
     <string name="extra_act_omni_ai_summary">Chat IA Video</string>
+    <string name="extra_act_omni_dictation">Dictado de voz</string>
     <string name="extra_act_omni_translate_screen">Traducir Pant.</string>
     <string name="extra_act_omni_text_translator">Comentarios IA</string>
     <string name="extra_act_omni_vot">Doblaje VOT</string>
@@ -761,4 +762,10 @@
     <string name="yt_subs_msg_enabled">Subtítulos: %1$s</string>
     <string name="yt_subs_msg_disabled">Subtítulos desactivados</string>
     <string name="yt_subs_err_generic">No se pudieron cambiar los subtítulos: %1$s</string>
+    <string name="omnitv_cfg_dictation_section">Dictado por voz</string>
+    <string name="omnitv_cfg_dictation_review">Revisar antes de insertar</string>
+    <string name="omnitv_cfg_dictation_language">Idioma del dictado</string>
+    <string name="omnitv_cfg_dictation_korean">Permitir coreano en detección automática</string>
+    <string name="omnitv_cfg_dictation_japanese">Permitir japonés en detección automática</string>
+    <string-array name="omnitv_dictation_languages"><item>Auto (español + inglés)</item><item>Español</item><item>Inglés</item><item>Coreano</item><item>Japonés</item></string-array>
 </resources>
