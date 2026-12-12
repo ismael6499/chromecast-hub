@@ -57,7 +57,7 @@ public class WearLayoutConfig {
     public static final String OMNI_TV_SLIDER = "OMNI_TV_SLIDER";
     public static final String OMNI_QUICK_MENU = "OMNI_QUICK_MENU";
 
-    public static final int CURRENT_SCHEMA_VERSION = 4;
+    public static final int CURRENT_SCHEMA_VERSION = 5;
 
     public static class ToggleItem {
         public String id;
@@ -105,13 +105,13 @@ public class WearLayoutConfig {
         return new ArrayList<>(Arrays.asList(
                 new ToggleItem(ACT_VOICE, true),
                 new ToggleItem(ACT_HOME, true),
+                new ToggleItem(ACT_POWER, true),
                 new ToggleItem(ACT_BACK, true),
                 new ToggleItem(ACT_PLAY_PAUSE, true),
                 new ToggleItem(ACT_OMNITV, false),
                 new ToggleItem(ACT_MOUSE, true),
                 new ToggleItem(ACT_KEYBOARD, true),
                 new ToggleItem(ACT_MUTE, true),
-                new ToggleItem(ACT_POWER, true),
                 new ToggleItem(ACT_SEARCH, true),
                 new ToggleItem(ACT_REWIND, true),
                 new ToggleItem(ACT_FAST_FORWARD, true),
@@ -217,7 +217,10 @@ public class WearLayoutConfig {
 
     public boolean migrateToLatest() {
         boolean changed = false;
-        if (schemaVersion < 4) {
+        if (schemaVersion < CURRENT_SCHEMA_VERSION) {
+            if (isLegacyDefaultButtons(remoteButtons)) {
+                remoteButtons = defaultButtons();
+            }
             changed = true;
             schemaVersion = CURRENT_SCHEMA_VERSION;
         }
@@ -248,6 +251,34 @@ public class WearLayoutConfig {
             }
         }
         return changed;
+    }
+
+    private static boolean isLegacyDefaultButtons(List<ToggleItem> buttons) {
+        List<ToggleItem> legacy = Arrays.asList(
+                new ToggleItem(ACT_VOICE, true),
+                new ToggleItem(ACT_HOME, true),
+                new ToggleItem(ACT_BACK, true),
+                new ToggleItem(ACT_PLAY_PAUSE, true),
+                new ToggleItem(ACT_OMNITV, false),
+                new ToggleItem(ACT_MOUSE, true),
+                new ToggleItem(ACT_KEYBOARD, true),
+                new ToggleItem(ACT_MUTE, true),
+                new ToggleItem(ACT_POWER, true),
+                new ToggleItem(ACT_SEARCH, true),
+                new ToggleItem(ACT_REWIND, true),
+                new ToggleItem(ACT_FAST_FORWARD, true),
+                new ToggleItem(ACT_VOL_DOWN, false),
+                new ToggleItem(ACT_VOL_UP, false)
+        );
+        if (buttons == null || buttons.size() != legacy.size()) return false;
+        for (int i = 0; i < legacy.size(); i++) {
+            ToggleItem actual = buttons.get(i);
+            ToggleItem expected = legacy.get(i);
+            if (actual == null || !expected.id.equals(actual.id) || expected.enabled != actual.enabled) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean hasItem(List<ToggleItem> list, String id) {
