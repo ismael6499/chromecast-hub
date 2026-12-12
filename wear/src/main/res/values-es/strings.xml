@@ -19,6 +19,7 @@
     <string name="kbd_cancel">Cancelar</string>
     <string name="action_back">Atrás</string>
     <string name="action_home">Inicio</string>
+    <string name="action_captions">Subtítulos (TV)</string>
     <string name="action_voice">Voz a TV</string>
     <string name="action_play_pause">Play / Pausa</string>
     <string name="action_keyboard">Teclado</string>

@@ -22,6 +22,7 @@ public class WearLayoutConfig {
     public static final String ACT_HOME = "HOME";
     public static final String ACT_VOICE = "VOICE";
     public static final String ACT_PLAY_PAUSE = "PLAY_PAUSE";
+    public static final String ACT_CAPTIONS = "CAPTIONS";
     public static final String ACT_KEYBOARD = "KEYBOARD";
     public static final String ACT_MUTE = "MUTE";
     public static final String ACT_POWER = "POWER";
@@ -108,6 +109,7 @@ public class WearLayoutConfig {
                 new ToggleItem(ACT_POWER, true),
                 new ToggleItem(ACT_BACK, true),
                 new ToggleItem(ACT_PLAY_PAUSE, true),
+                new ToggleItem(ACT_CAPTIONS, true),
                 new ToggleItem(ACT_OMNITV, false),
                 new ToggleItem(ACT_MOUSE, true),
                 new ToggleItem(ACT_KEYBOARD, true),
@@ -235,9 +237,15 @@ public class WearLayoutConfig {
         if (remoteButtons == null || remoteButtons.isEmpty()) {
             remoteButtons = defaultButtons();
             changed = true;
-        } else if (!hasItem(remoteButtons, ACT_OMNITV)) {
-            remoteButtons.add(new ToggleItem(ACT_OMNITV, false));
-            changed = true;
+        } else {
+            if (!hasItem(remoteButtons, ACT_CAPTIONS)) {
+                remoteButtons.add(new ToggleItem(ACT_CAPTIONS, true));
+                changed = true;
+            }
+            if (!hasItem(remoteButtons, ACT_OMNITV)) {
+                remoteButtons.add(new ToggleItem(ACT_OMNITV, false));
+                changed = true;
+            }
         }
         if (omniButtons == null || omniButtons.isEmpty()) {
             omniButtons = defaultOmniButtons();

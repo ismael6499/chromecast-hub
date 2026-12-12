@@ -19,6 +19,7 @@
     <string name="kbd_cancel">Cancel</string>
     <string name="action_back">Back</string>
     <string name="action_home">Home</string>
+    <string name="action_captions">Captions (TV)</string>
     <string name="action_voice">Voice to TV</string>
     <string name="action_play_pause">Play / Pause</string>
     <string name="action_keyboard">Keyboard</string>

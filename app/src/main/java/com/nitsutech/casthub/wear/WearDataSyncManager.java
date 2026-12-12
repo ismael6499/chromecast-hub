@@ -201,6 +201,8 @@ public final class WearDataSyncManager {
             case WearLayoutConfig.ACT_POWER:
                 return R.drawable.ic_power;
             case WearLayoutConfig.ACT_SEARCH:
+            case WearLayoutConfig.ACT_CAPTIONS:
+                return R.drawable.ic_captions;
                 return R.drawable.ic_search;
             case WearLayoutConfig.ACT_VOL_DOWN:
                 return R.drawable.ic_vol_down;
@@ -237,6 +239,8 @@ public final class WearDataSyncManager {
             case WearLayoutConfig.ACT_POWER:
                 return R.string.btn_power;
             case WearLayoutConfig.ACT_SEARCH:
+            case WearLayoutConfig.ACT_CAPTIONS:
+                return R.string.wear_action_captions;
                 return R.string.btn_search;
             case WearLayoutConfig.ACT_VOL_DOWN:
                 return R.string.btn_vol_down;

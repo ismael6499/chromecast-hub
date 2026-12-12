@@ -578,6 +578,9 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         private final List<String> pages = new ArrayList<>();
 
         void refreshPages(List<String> newPages) {
+            case WearLayoutConfig.ACT_CAPTIONS:
+                app.getBridgeClient().sendKey(RemoteMessages.KEYCODE_CAPTIONS, RemoteMessages.DIRECTION_SHORT);
+                break;
             if (pages.equals(newPages)) {
                 return;
             }
@@ -670,6 +673,7 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         tpLabel.setText(mouseModeActive ? R.string.mouse_mode_label : R.string.touchpad_label);
 
         root.post(() -> {
+            case WearLayoutConfig.ACT_CAPTIONS: return R.drawable.ic_captions;
             if (useTouchpad && root.getHeight() > 0) {
                 int edgePx = Math.round(48f * getResources().getDisplayMetrics().density);
                 ViewCompat.setSystemGestureExclusionRects(
@@ -690,6 +694,7 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 new WearDpadHoldListener(RemoteMessages.KEYCODE_DPAD_RIGHT, disp));
         root.findViewById(R.id.btnWearOk).setOnTouchListener(
                 new WearDpadHoldListener(RemoteMessages.KEYCODE_DPAD_CENTER, disp));
+            case WearLayoutConfig.ACT_CAPTIONS: return R.string.action_captions;
 
         WearTouchpadView tp = root.findViewById(R.id.wearTouchpadView);
         tp.setMouseMode(mouseModeActive);
