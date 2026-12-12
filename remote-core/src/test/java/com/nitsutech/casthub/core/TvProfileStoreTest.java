@@ -62,16 +62,19 @@ public class TvProfileStoreTest {
 
         // Wear layout config persistence & top-4 corner buttons
         WearLayoutConfig wearCfg = reopened.getWearLayoutConfig();
+        assertEquals(WearLayoutConfig.DEFAULT_TOUCHPAD_WIDTH_PERCENT, wearCfg.getTouchpadWidthPercent());
         wearCfg.setPrimaryPadMode(WearLayoutConfig.PAD_TOUCHPAD);
+        wearCfg.setTouchpadWidthPercent(64);
         wearCfg.setRotaryVolumeEnabled(false);
         reopened.saveWearLayoutConfig(wearCfg);
 
         TvProfileStore reopened2 = new TvProfileStore(dataDir, certManager);
         assertEquals(WearLayoutConfig.PAD_TOUCHPAD, reopened2.getWearLayoutConfig().getPrimaryPadMode());
+        assertEquals(64, reopened2.getWearLayoutConfig().getTouchpadWidthPercent());
         assertFalse(reopened2.getWearLayoutConfig().isRotaryVolumeEnabled());
         assertEquals(4, reopened2.getWearLayoutConfig().getCornerButtons().size());
         assertEquals(WearLayoutConfig.ACT_VOICE, reopened2.getWearLayoutConfig().getCornerButtons().get(0));
-        assertEquals(WearLayoutConfig.ACT_BACK, reopened2.getWearLayoutConfig().getCornerButtons().get(2));
+        assertEquals(WearLayoutConfig.ACT_POWER, reopened2.getWearLayoutConfig().getCornerButtons().get(2));
 
         // Reordering saved TVs persists across store reopen
         reopened2.upsertTv(new TvProfile("tv3", "Gym TV", "Gym._androidtvremote2._tcp.",

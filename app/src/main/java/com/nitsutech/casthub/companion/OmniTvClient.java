@@ -17,6 +17,8 @@ import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Token-authenticated HTTP LAN client for OmniTV running on Android TV (default port 8788).
@@ -25,7 +27,18 @@ public final class OmniTvClient {
     public static final int DEFAULT_PORT = 8788;
     public static final String HEADER_TOKEN = "X-OmniTV-Token";
 
+    private static final class CachedEntry {
+        final OmniState state;
+        final long savedAtMs;
+
+        CachedEntry(OmniState state, long savedAtMs) {
+            this.state = state;
+            this.savedAtMs = savedAtMs;
+        }
+    }
+
     private final Gson gson = new Gson();
+    private final Map<String, CachedEntry> stateCache = new ConcurrentHashMap<>();
 
     public static final class OmniAuthException extends IOException {
         public OmniAuthException(String msg) {
@@ -127,19 +140,42 @@ public final class OmniTvClient {
         }
     }
 
+    public OmniState getRecentState(String host, int port, long maxAgeMs) {
+        if (host == null || host.trim().isEmpty()) return null;
+        CachedEntry entry = stateCache.get(cacheKey(host, port));
+        if (entry == null || entry.state == null) return null;
+        if (maxAgeMs > 0L && (System.currentTimeMillis() - entry.savedAtMs) > maxAgeMs) {
+            return null;
+        }
+        return entry.state;
+    }
+
+    private OmniState cacheAndReturn(String host, int port, String json) {
+        OmniState st = gson.fromJson(json, OmniState.class);
+        if (st != null && st.ok && host != null && !host.trim().isEmpty()) {
+            stateCache.put(cacheKey(host, port), new CachedEntry(st, System.currentTimeMillis()));
+        }
+        return st;
+    }
+
+    private static String cacheKey(String host, int port) {
+        int effectivePort = port > 0 ? port : DEFAULT_PORT;
+        return host.trim() + ":" + effectivePort;
+    }
+
     public OmniState fetchState(String host, int port, String token) throws IOException {
-        String json = requestWithRetry("GET", host, port, "/api/state", token, null, 2500, 4500, 3, true);
-        return gson.fromJson(json, OmniState.class);
+        String json = requestWithRetry("GET", host, port, "/api/state", token, null, 3000, 5500, 3, true);
+        return cacheAndReturn(host, port, json);
     }
 
     public OmniState fetchConfig(String host, int port, String token) throws IOException {
-        String json = requestWithRetry("GET", host, port, "/api/config", token, null, 2500, 4500, 3, true);
-        return gson.fromJson(json, OmniState.class);
+        String json = requestWithRetry("GET", host, port, "/api/config", token, null, 3000, 5500, 3, true);
+        return cacheAndReturn(host, port, json);
     }
 
     public OmniState updateConfig(String host, int port, String token, JsonObject cfg) throws IOException {
-        String json = requestWithRetry("POST", host, port, "/api/config", token, gson.toJson(cfg), 2500, 5000, 3, true);
-        return gson.fromJson(json, OmniState.class);
+        String json = requestWithRetry("POST", host, port, "/api/config", token, gson.toJson(cfg), 3000, 5500, 3, true);
+        return cacheAndReturn(host, port, json);
     }
 
     public OmniState setBrightness(
@@ -155,23 +191,23 @@ public final class OmniTvClient {
         if (enabled != null) req.addProperty("enabled", enabled);
         if (mode != null) req.addProperty("mode", mode);
         req.addProperty("showHud", showHud);
-        String json = requestWithRetry("POST", host, port, "/api/brightness", token, gson.toJson(req), 2500, 4000, 3, true);
-        return gson.fromJson(json, OmniState.class);
+        String json = requestWithRetry("POST", host, port, "/api/brightness", token, gson.toJson(req), 3000, 4500, 3, true);
+        return cacheAndReturn(host, port, json);
     }
 
     public OmniState setBlueLight(String host, int port, String token, int pct, Boolean enabled) throws IOException {
         JsonObject req = new JsonObject();
         if (pct >= 0) req.addProperty("pct", pct);
         if (enabled != null) req.addProperty("enabled", enabled);
-        String json = requestWithRetry("POST", host, port, "/api/blue-light", token, gson.toJson(req), 2500, 4000, 3, true);
-        return gson.fromJson(json, OmniState.class);
+        String json = requestWithRetry("POST", host, port, "/api/blue-light", token, gson.toJson(req), 3000, 4500, 3, true);
+        return cacheAndReturn(host, port, json);
     }
 
     public OmniState setSleepTimer(String host, int port, String token, int minutes) throws IOException {
         JsonObject req = new JsonObject();
         req.addProperty("minutes", Math.max(0, minutes));
-        String json = requestWithRetry("POST", host, port, "/api/sleep-timer", token, gson.toJson(req), 2500, 4000, 3, true);
-        return gson.fromJson(json, OmniState.class);
+        String json = requestWithRetry("POST", host, port, "/api/sleep-timer", token, gson.toJson(req), 3000, 4500, 3, true);
+        return cacheAndReturn(host, port, json);
     }
 
     public OmniState dictateText(String host, int port, String token) throws IOException {
@@ -185,8 +221,8 @@ public final class OmniTvClient {
     public OmniState sendAction(String host, int port, String token, String action, JsonObject extras) throws IOException {
         JsonObject req = extras != null ? extras.deepCopy() : new JsonObject();
         req.addProperty("action", action);
-        String json = requestWithRetry("POST", host, port, "/api/action", token, gson.toJson(req), 2500, 5000, 3, false);
-        return gson.fromJson(json, OmniState.class);
+        String json = requestWithRetry("POST", host, port, "/api/action", token, gson.toJson(req), 3000, 5500, 3, false);
+        return cacheAndReturn(host, port, json);
     }
 
     private String requestWithRetry(

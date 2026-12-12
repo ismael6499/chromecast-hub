@@ -23,6 +23,9 @@ import com.nitsutech.casthub.core.storage.TvProfileStore;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -35,6 +38,11 @@ public final class WearDataSyncManager {
     public static final String MSG_PATH_STATE = "/casthub/state";
     public static final String MSG_PATH_REQUEST_SYNC = "/casthub/request_sync";
     public static final String MSG_PATH_REQUEST_STATE = "/casthub/request_state";
+    public static final String MSG_PATH_YT_QUEUE = "/casthub/yt_queue";
+    public static final String MSG_PATH_VOICE_BEGIN = "/casthub/voice_begin";
+    public static final String MSG_PATH_VOICE_AUDIO = "/casthub/voice_audio";
+    public static final String MSG_PATH_VOICE_END = "/casthub/voice_end";
+    public static final String MSG_PATH_WEAR_CONFIG_UPDATE = "/casthub/wear_config_update";
 
     public interface SyncCallback {
         void onComplete(boolean hasConnectedWatch, int tvCount);
@@ -42,6 +50,14 @@ public final class WearDataSyncManager {
 
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
     private static final Gson GSON = new Gson();
+    private static final Map<String, OmniTvClient.OmniState> LAST_OMNI_BY_TV = new ConcurrentHashMap<>();
+    private static final Set<String> OMNI_UNREACHABLE_TVS = ConcurrentHashMap.newKeySet();
+
+    public static void markOmniUnreachable(String tvId) {
+        if (tvId == null || tvId.isEmpty()) return;
+        LAST_OMNI_BY_TV.remove(tvId);
+        OMNI_UNREACHABLE_TVS.add(tvId);
+    }
 
     private WearDataSyncManager() {
     }
@@ -136,41 +152,53 @@ public final class WearDataSyncManager {
                     obj.addProperty("volumeLevel", companionStatus.volumeLevel);
                     obj.addProperty("volumeMax", companionStatus.volumeMax);
                     obj.addProperty("volumeMuted", companionStatus.volumeMuted);
+                    obj.addProperty("foregroundPackage", companionStatus.foregroundPackage);
                     obj.addProperty("foregroundLabel", companionStatus.foregroundLabel);
                     if (companionStatus.media != null) {
+                        obj.addProperty("mediaPackage", companionStatus.media.packageName);
                         obj.addProperty("mediaTitle", companionStatus.media.title);
                         obj.addProperty("mediaSubtitle", companionStatus.media.subtitle);
                         obj.addProperty("mediaState", companionStatus.media.state);
                     }
                 }
-                if (omniState != null) {
+                String tvKey = activeTv != null && activeTv.getId() != null ? activeTv.getId() : "";
+                OmniTvClient.OmniState effectiveOmni = omniState;
+                if (effectiveOmni != null && !tvKey.isEmpty()) {
+                    LAST_OMNI_BY_TV.put(tvKey, effectiveOmni);
+                    OMNI_UNREACHABLE_TVS.remove(tvKey);
+                } else if (effectiveOmni == null && !tvKey.isEmpty() && !OMNI_UNREACHABLE_TVS.contains(tvKey)) {
+                    effectiveOmni = LAST_OMNI_BY_TV.get(tvKey);
+                }
+
+                if (effectiveOmni != null) {
                     JsonObject omni = new JsonObject();
                     omni.addProperty("reachable", true);
-                    omni.addProperty("dimmerEnabled", omniState.dimmerEnabled);
-                    omni.addProperty("dimmerPct", omniState.dimmerPct);
-                    omni.addProperty("brightnessMode", omniState.brightnessMode);
-                    omni.addProperty("brightnessLevels", omniState.brightnessLevels != null ? omniState.brightnessLevels : "80,50,20");
-                    omni.addProperty("blueLightEnabled", omniState.blueLightEnabled);
-                    omni.addProperty("blueLightPct", omniState.blueLightPct);
-                    omni.addProperty("grayscaleEnabled", omniState.grayscaleEnabled);
-                    omni.addProperty("cineModeEnabled", omniState.cineModeEnabled);
-                    omni.addProperty("blackScreenActive", omniState.blackScreenActive);
-                    omni.addProperty("clockEnabled", omniState.clockEnabled);
-                    omni.addProperty("nightScheduleEnabled", omniState.nightScheduleEnabled);
-                    omni.addProperty("oledSaverEnabled", omniState.oledSaverEnabled);
-                    omni.addProperty("stillWatchingEnabled", omniState.stillWatchingEnabled);
-                    omni.addProperty("votEnabled", omniState.votEnabled);
-                    omni.addProperty("mindfulDelayEnabled", omniState.mindfulDelayEnabled);
-                    omni.addProperty("adbWifiEnabled", omniState.adbWifiEnabled);
-                    omni.addProperty("sleepTimerRemainingSec", omniState.sleepTimerRemainingSec);
+                    omni.addProperty("dimmerEnabled", effectiveOmni.dimmerEnabled);
+                    omni.addProperty("dimmerPct", effectiveOmni.dimmerPct);
+                    omni.addProperty("brightnessMode", effectiveOmni.brightnessMode);
+                    omni.addProperty("brightnessLevels", effectiveOmni.brightnessLevels != null ? effectiveOmni.brightnessLevels : "80,50,20");
+                    omni.addProperty("blueLightEnabled", effectiveOmni.blueLightEnabled);
+                    omni.addProperty("blueLightPct", effectiveOmni.blueLightPct);
+                    omni.addProperty("grayscaleEnabled", effectiveOmni.grayscaleEnabled);
+                    omni.addProperty("cineModeEnabled", effectiveOmni.cineModeEnabled);
+                    omni.addProperty("blackScreenActive", effectiveOmni.blackScreenActive);
+                    omni.addProperty("clockEnabled", effectiveOmni.clockEnabled);
+                    omni.addProperty("nightScheduleEnabled", effectiveOmni.nightScheduleEnabled);
+                    omni.addProperty("oledSaverEnabled", effectiveOmni.oledSaverEnabled);
+                    omni.addProperty("stillWatchingEnabled", effectiveOmni.stillWatchingEnabled);
+                    omni.addProperty("votEnabled", effectiveOmni.votEnabled);
+                    omni.addProperty("mindfulDelayEnabled", effectiveOmni.mindfulDelayEnabled);
+                    omni.addProperty("adbWifiEnabled", effectiveOmni.adbWifiEnabled);
+                    omni.addProperty("sleepTimerRemainingSec", effectiveOmni.sleepTimerRemainingSec);
                     omni.addProperty("remoteFinderSupported",
-                            omniState.supportsRemoteFinder() || (activeTv != null && activeTv.isRemoteFinderSupported()));
-                    omni.addProperty("remoteFinderRinging", omniState.remoteFinderRinging);
+                            effectiveOmni.supportsRemoteFinder() || (activeTv != null && activeTv.isRemoteFinderSupported()));
+                    omni.addProperty("remoteFinderRinging", effectiveOmni.remoteFinderRinging);
                     obj.add("omni", omni);
-                } else if (activeTv != null && activeTv.isRemoteFinderSupported()) {
+                } else if (activeTv != null && (OMNI_UNREACHABLE_TVS.contains(tvKey)
+                        || (activeTv.isRemoteFinderSupported() && !activeTv.hasOmniTvToken()))) {
                     JsonObject omni = new JsonObject();
                     omni.addProperty("reachable", false);
-                    omni.addProperty("remoteFinderSupported", true);
+                    omni.addProperty("remoteFinderSupported", activeTv.isRemoteFinderSupported());
                     obj.add("omni", omni);
                 }
                 byte[] bytes = GSON.toJson(obj).getBytes(StandardCharsets.UTF_8);
@@ -194,6 +222,8 @@ public final class WearDataSyncManager {
                 return R.drawable.ic_mic;
             case WearLayoutConfig.ACT_PLAY_PAUSE:
                 return R.drawable.ic_play_pause;
+            case WearLayoutConfig.ACT_CAPTIONS:
+                return R.drawable.ic_captions;
             case WearLayoutConfig.ACT_KEYBOARD:
                 return R.drawable.ic_keyboard;
             case WearLayoutConfig.ACT_MUTE:
@@ -201,8 +231,6 @@ public final class WearDataSyncManager {
             case WearLayoutConfig.ACT_POWER:
                 return R.drawable.ic_power;
             case WearLayoutConfig.ACT_SEARCH:
-            case WearLayoutConfig.ACT_CAPTIONS:
-                return R.drawable.ic_captions;
                 return R.drawable.ic_search;
             case WearLayoutConfig.ACT_VOL_DOWN:
                 return R.drawable.ic_vol_down;
@@ -232,6 +260,8 @@ public final class WearDataSyncManager {
                 return R.string.wear_action_voice;
             case WearLayoutConfig.ACT_PLAY_PAUSE:
                 return R.string.btn_play_pause;
+            case WearLayoutConfig.ACT_CAPTIONS:
+                return R.string.wear_action_captions;
             case WearLayoutConfig.ACT_KEYBOARD:
                 return R.string.wear_action_keyboard;
             case WearLayoutConfig.ACT_MUTE:
@@ -239,8 +269,6 @@ public final class WearDataSyncManager {
             case WearLayoutConfig.ACT_POWER:
                 return R.string.btn_power;
             case WearLayoutConfig.ACT_SEARCH:
-            case WearLayoutConfig.ACT_CAPTIONS:
-                return R.string.wear_action_captions;
                 return R.string.btn_search;
             case WearLayoutConfig.ACT_VOL_DOWN:
                 return R.string.btn_vol_down;

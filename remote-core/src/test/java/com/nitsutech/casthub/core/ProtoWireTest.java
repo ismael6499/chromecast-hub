@@ -121,4 +121,21 @@ public class ProtoWireTest {
         assertArrayEquals(msg2, ProtoReader.readFramedMessage(oneByteStream));
         assertNull(ProtoReader.readFramedMessage(oneByteStream));
     }
+
+    @Test
+    public void voiceMessagesRoundTripMatchExpectedFields() throws Exception {
+        RemoteMessages.RemoteMessage begin = RemoteMessages.RemoteMessage.voiceBegin(42);
+        RemoteMessages.RemoteMessage decodedBegin = RemoteMessages.RemoteMessage.decode(begin.encode());
+        assertEquals(42, decodedBegin.remoteVoiceBegin.sessionId);
+
+        byte[] pcm = new byte[] { 1, 2, 3, 4, (byte) 0xFF, 0x7F };
+        RemoteMessages.RemoteMessage payload = RemoteMessages.RemoteMessage.voicePayload(42, pcm);
+        RemoteMessages.RemoteMessage decodedPayload = RemoteMessages.RemoteMessage.decode(payload.encode());
+        assertEquals(42, decodedPayload.remoteVoicePayload.sessionId);
+        assertArrayEquals(pcm, decodedPayload.remoteVoicePayload.samples);
+
+        RemoteMessages.RemoteMessage end = RemoteMessages.RemoteMessage.voiceEnd(42);
+        RemoteMessages.RemoteMessage decodedEnd = RemoteMessages.RemoteMessage.decode(end.encode());
+        assertEquals(42, decodedEnd.remoteVoiceEnd.sessionId);
+    }
 }

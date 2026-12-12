@@ -171,6 +171,8 @@
     <string name="wear_preview_bezel_hint">Bisel: Vol - / +</string>
     <string name="wear_preview_media_sample">YouTube • Vista previa</string>
     <string name="wear_section_pad_mode">Modo principal en el reloj</string>
+    <string name="wear_label_touchpad_width">Ancho del touchpad</string>
+    <string name="wear_hint_touchpad_width">Hacerlo más angosto deja espacio lateral para deslizar entre esferas</string>
     <string name="wear_toggle_rotary_volume">El bisel rotatorio controla el volumen de la TV</string>
     <string name="wear_section_pages">Orden y visibilidad de páginas del reloj</string>
     <string name="wear_section_buttons">Botones del reloj (los primeros 4 van en las esquinas)</string>
@@ -763,6 +765,13 @@
     <string name="yt_subs_msg_enabled">Subtítulos: %1$s</string>
     <string name="yt_subs_msg_disabled">Subtítulos desactivados</string>
     <string name="yt_subs_err_generic">No se pudieron cambiar los subtítulos: %1$s</string>
+    <string name="voice_mic_permission_required">Habilitá el permiso de micrófono para hablarle a la TV</string>
+    <string name="voice_mic_not_supported">La TV no inició la entrada de voz</string>
+    <string name="voice_mic_unavailable">Micrófono no disponible</string>
+    <string name="slot_mic">Micrófono</string>
+    <string name="slot_keyboard">Texto</string>
+    <string name="btn_mic">Micrófono de voz</string>
+    <string name="ime_voice_dictate">Dictar texto</string>
     <string name="omnitv_cfg_dictation_section">Dictado por voz</string>
     <string name="omnitv_cfg_dictation_review">Revisar antes de insertar</string>
     <string name="omnitv_cfg_dictation_language">Idioma del dictado</string>

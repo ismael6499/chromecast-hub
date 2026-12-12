@@ -43,10 +43,13 @@ public final class PadSizePrefs {
     public static final String BTN_PLAY_PAUSE = "play_pause";
     public static final String BTN_FAST_FORWARD = "fast_forward";
     public static final String BTN_MUTE = "mute";
+    public static final String BTN_MIC = "mic";
+    public static final String BTN_KEYBOARD = "keyboard";
 
     private static final List<String> DEFAULT_BUTTONS = Collections.unmodifiableList(Arrays.asList(
-            BTN_BACK, BTN_HOME, BTN_SEARCH, BTN_POWER,
-            BTN_REWIND, BTN_PLAY_PAUSE, BTN_FAST_FORWARD, BTN_MUTE));
+            BTN_BACK, BTN_HOME, BTN_MIC, BTN_POWER,
+            BTN_REWIND, BTN_PLAY_PAUSE, BTN_FAST_FORWARD, BTN_MUTE,
+            BTN_KEYBOARD, BTN_SEARCH));
 
     private static final String KEY_TOUCHPAD_HEIGHT = "touchpad_height_dp";
     private static final String KEY_TOUCHPAD_CUSTOM_W = "touchpad_custom_width";
@@ -57,6 +60,7 @@ public final class PadSizePrefs {
     private static final String KEY_DPAD_WIDTH_PCT = "dpad_width_pct";
 
     private static final String KEY_BUTTON_ORDER = "button_order";
+    private static final String KEY_HIDDEN_BUTTONS = "hidden_buttons";
     private static final String KEY_VOLUME_ON_RIGHT = "volume_on_right";
     private static final String KEY_STARTUP_PAD_MODE = "startup_pad_mode";
     private static final String KEY_LAST_USED_PAD_MODE = "last_used_pad_mode";
@@ -71,6 +75,7 @@ public final class PadSizePrefs {
         public int dpadWidthPercent = DEFAULT_WIDTH_PERCENT;
 
         public List<String> buttonOrder = defaultButtonOrder();
+        public Set<String> hiddenButtons = defaultHiddenButtons();
         public boolean volumeOnRight;
         public int startupPadMode = STARTUP_MODE_LAST_USED;
         public String lastUsedPadMode = PAD_DPAD;
@@ -84,6 +89,7 @@ public final class PadSizePrefs {
             c.dpadCustomWidth = dpadCustomWidth;
             c.dpadWidthPercent = dpadWidthPercent;
             c.buttonOrder = new ArrayList<>(buttonOrder);
+            c.hiddenButtons = new LinkedHashSet<>(hiddenButtons);
             c.volumeOnRight = volumeOnRight;
             c.startupPadMode = startupPadMode;
             c.lastUsedPadMode = lastUsedPadMode;
@@ -96,6 +102,12 @@ public final class PadSizePrefs {
 
     public static List<String> defaultButtonOrder() {
         return new ArrayList<>(DEFAULT_BUTTONS);
+    }
+
+    public static Set<String> defaultHiddenButtons() {
+        Set<String> set = new LinkedHashSet<>();
+        set.add(BTN_SEARCH);
+        return set;
     }
 
     public static Config load(Context context) {
@@ -122,6 +134,9 @@ public final class PadSizePrefs {
                 MAX_WIDTH_PERCENT);
 
         c.buttonOrder = parseButtonOrder(p.getString(KEY_BUTTON_ORDER, ""));
+        c.hiddenButtons = p.contains(KEY_HIDDEN_BUTTONS)
+                ? parseHiddenButtons(p.getString(KEY_HIDDEN_BUTTONS, ""))
+                : defaultHiddenButtons();
         c.volumeOnRight = p.getBoolean(KEY_VOLUME_ON_RIGHT, false);
         c.startupPadMode = clamp(
                 p.getInt(KEY_STARTUP_PAD_MODE, STARTUP_MODE_LAST_USED),
@@ -151,6 +166,9 @@ public final class PadSizePrefs {
         c.buttonOrder.clear();
         c.buttonOrder.addAll(normalized);
         String joined = String.join(",", normalized);
+        String hiddenJoined = (c.hiddenButtons == null || c.hiddenButtons.isEmpty())
+                ? "__none__"
+                : String.join(",", c.hiddenButtons);
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putInt(KEY_TOUCHPAD_HEIGHT, clamp(c.touchpadHeightDp, MIN_TOUCHPAD_HEIGHT_DP, MAX_TOUCHPAD_HEIGHT_DP))
@@ -160,6 +178,7 @@ public final class PadSizePrefs {
                 .putBoolean(KEY_DPAD_CUSTOM_W, c.dpadCustomWidth)
                 .putInt(KEY_DPAD_WIDTH_PCT, clamp(c.dpadWidthPercent, MIN_WIDTH_PERCENT, MAX_WIDTH_PERCENT))
                 .putString(KEY_BUTTON_ORDER, joined)
+                .putString(KEY_HIDDEN_BUTTONS, hiddenJoined)
                 .putBoolean(KEY_VOLUME_ON_RIGHT, c.volumeOnRight)
                 .putInt(KEY_STARTUP_PAD_MODE, clamp(c.startupPadMode, STARTUP_MODE_LAST_USED, STARTUP_MODE_TOUCHPAD))
                 .apply();
@@ -169,6 +188,21 @@ public final class PadSizePrefs {
         Config c = new Config();
         save(context, c);
         return c;
+    }
+
+    private static Set<String> parseHiddenButtons(String raw) {
+        Set<String> out = new LinkedHashSet<>();
+        if (raw == null || raw.trim().isEmpty() || "__none__".equals(raw.trim())) {
+            return out;
+        }
+        Set<String> valid = new LinkedHashSet<>(DEFAULT_BUTTONS);
+        for (String item : raw.split(",")) {
+            String trimmed = item != null ? item.trim() : "";
+            if (valid.contains(trimmed)) {
+                out.add(trimmed);
+            }
+        }
+        return out;
     }
 
     private static List<String> parseButtonOrder(String raw) {

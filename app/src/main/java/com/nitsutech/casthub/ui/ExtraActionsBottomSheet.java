@@ -67,7 +67,8 @@ public class ExtraActionsBottomSheet extends BottomSheetDialogFragment {
     private boolean editMode;
     private boolean draggingBrightness;
     private boolean draggingBlueLight;
-    private boolean autoRetryDone;
+    private int omniRefreshRetries;
+    private int omniConsecutiveFailures;
     private Listener listener;
 
     private TextView tvOmniStatusSummary;
@@ -439,7 +440,14 @@ public class ExtraActionsBottomSheet extends BottomSheetDialogFragment {
         String host = tv.getEffectiveOmniTvHost();
         int port = tv.getOmnitvPort();
         String token = tv.getOmnitvToken();
-        if (!omniReachable) {
+        OmniTvClient.OmniState cached = app.getOmniTvClient().getRecentState(host, port, 45_000L);
+        if (cached != null && !omniReachable) {
+            omniState = cached;
+            omniReachable = true;
+            tvOmniStatusSummary.setText(getString(R.string.omnitv_status_connected, host, port));
+            renderActionGrid();
+            renderOmniStateUi();
+        } else if (!omniReachable) {
             tvOmniStatusSummary.setText(getString(R.string.omnitv_status_connecting, host, port));
         }
         executor.execute(() -> {
@@ -447,7 +455,8 @@ public class ExtraActionsBottomSheet extends BottomSheetDialogFragment {
                 OmniTvClient.OmniState st = app.getOmniTvClient().fetchState(host, port, token);
                 mainHandler.post(() -> {
                     if (!isAdded()) return;
-                    autoRetryDone = false;
+                    omniRefreshRetries = 0;
+                    omniConsecutiveFailures = 0;
                     omniState = st;
                     omniReachable = st != null && st.ok;
                     if (st != null && tv != null && tv.isRemoteFinderSupported() != st.supportsRemoteFinder()) {
@@ -461,6 +470,7 @@ public class ExtraActionsBottomSheet extends BottomSheetDialogFragment {
             } catch (OmniTvClient.OmniAuthException authEx) {
                 mainHandler.post(() -> {
                     if (!isAdded()) return;
+                    omniConsecutiveFailures = 0;
                     omniReachable = false;
                     tvOmniStatusSummary.setText(R.string.omnitv_status_auth_error);
                     renderOmniStateUi();
@@ -468,16 +478,20 @@ public class ExtraActionsBottomSheet extends BottomSheetDialogFragment {
             } catch (Exception ex) {
                 mainHandler.post(() -> {
                     if (!isAdded()) return;
-                    omniReachable = false;
-                    tvOmniStatusSummary.setText(getString(R.string.omnitv_status_unreachable, host, port));
-                    renderOmniStateUi();
-                    if (!autoRetryDone) {
-                        autoRetryDone = true;
+                    omniConsecutiveFailures++;
+                    if (omniState == null || omniConsecutiveFailures >= 2) {
+                        omniReachable = false;
+                        tvOmniStatusSummary.setText(getString(R.string.omnitv_status_unreachable, host, port));
+                        renderActionGrid();
+                        renderOmniStateUi();
+                    }
+                    if (omniRefreshRetries < 2) {
+                        omniRefreshRetries++;
                         mainHandler.postDelayed(() -> {
-                            if (isAdded() && !omniReachable) {
+                            if (isAdded()) {
                                 refreshOmniState();
                             }
-                        }, 1400);
+                        }, omniRefreshRetries == 1 ? 1400L : 2600L);
                     }
                 });
             }
@@ -788,7 +802,8 @@ public class ExtraActionsBottomSheet extends BottomSheetDialogFragment {
 
     private void handleCaptionsLongPress() {
         if (tv != null && isOfficialYouTubeForeground()) {
-            if (YoutubeQueueCache.willLikelyShowToast(requireContext(), tvId)) {
+            boolean hasSession = YoutubeQueueCache.hasActiveSession(tvId);
+            if (!hasSession && YoutubeQueueCache.willLikelyShowToast(requireContext(), tvId)) {
                 new MaterialAlertDialogBuilder(requireContext())
                         .setTitle(R.string.yt_subs_warn_title)
                         .setMessage(R.string.yt_subs_warn_message)
@@ -808,25 +823,34 @@ public class ExtraActionsBottomSheet extends BottomSheetDialogFragment {
         Toast.makeText(requireContext(), R.string.yt_subs_loading, Toast.LENGTH_SHORT).show();
         YoutubeQueueClient client = new YoutubeQueueClient();
         String host = tv.getHost();
+        YoutubeQueueClient.LoungeSession warm = YoutubeQueueCache.getActiveSession(tvId);
         executor.execute(() -> {
             YoutubeQueueClient.SubtitleSessionInfo info = null;
             try {
-                info = client.connectAndFetchSubtitles(host);
-                if (isAdded()) {
-                    YoutubeQueueCache.recordLoungeConnected(requireContext(), tvId);
+                if (warm != null) {
+                    try {
+                        info = client.fetchSubtitlesWithSession(warm);
+                    } catch (Exception stale) {
+                        YoutubeQueueCache.clearActiveSession(tvId);
+                    }
+                }
+                if (info == null) {
+                    info = client.connectAndFetchSubtitles(host);
+                    if (isAdded()) {
+                        YoutubeQueueCache.recordLoungeConnected(requireContext(), tvId);
+                    }
+                }
+                if (info.session != null) {
+                    YoutubeQueueCache.saveActiveSession(tvId, info.session);
                 }
                 YoutubeQueueClient.SubtitleSessionInfo finalInfo = info;
                 mainHandler.post(() -> {
                     if (!isAdded()) {
-                        terminateLoungeAsync(client, finalInfo.session);
                         return;
                     }
                     showYoutubeCaptionsDialog(client, finalInfo);
                 });
             } catch (Exception e) {
-                if (info != null) {
-                    terminateLoungeAsync(client, info.session);
-                }
                 mainHandler.post(() -> {
                     if (isAdded()) {
                         String msg = e instanceof YoutubeQueueClient.YoutubeNotActiveException
@@ -879,11 +903,9 @@ public class ExtraActionsBottomSheet extends BottomSheetDialogFragment {
             }
         }
 
-        final boolean[] picked = {false};
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.yt_subs_picker_title)
                 .setItems(labels.toArray(new String[0]), (d, which) -> {
-                    picked[0] = true;
                     String chosenLang = langCodes.get(which);
                     String chosenLabel = labels.get(which).replace(" \u2713", "");
                     executor.execute(() -> {
@@ -905,26 +927,10 @@ public class ExtraActionsBottomSheet extends BottomSheetDialogFragment {
                                             Toast.LENGTH_SHORT).show();
                                 }
                             });
-                        } finally {
-                            terminateLoungeAsync(client, info.session);
                         }
                     });
                 })
-                .setOnDismissListener(d -> {
-                    if (!picked[0]) {
-                        terminateLoungeAsync(client, info.session);
-                    }
-                })
                 .show();
-    }
-
-    private static void terminateLoungeAsync(
-            YoutubeQueueClient client,
-            YoutubeQueueClient.LoungeSession session) {
-        if (session == null) return;
-        Thread t = new Thread(() -> client.terminate(session), "yt-subs-term");
-        t.setDaemon(true);
-        t.start();
     }
 
     private void toggleCaptionsViaOmniTv() {

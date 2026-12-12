@@ -1,8 +1,11 @@
 package com.nitsutech.casthub.wear.ui;
 
+import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Rect;
@@ -10,13 +13,16 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.speech.RecognizerIntent;
+import android.text.InputType;
 import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
+import android.widget.CheckBox;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
@@ -33,6 +39,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.constraintlayout.widget.ConstraintLayout;
 import androidx.core.view.InputDeviceCompat;
 import androidx.core.view.MotionEventCompat;
 import androidx.core.view.ViewCompat;
@@ -41,6 +48,8 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.viewpager2.widget.ViewPager2;
 
+import com.google.gson.JsonObject;
+import com.nitsutech.casthub.companion.YoutubeQueueClient;
 import com.nitsutech.casthub.core.model.TvConnectionState;
 import com.nitsutech.casthub.core.model.TvProfile;
 import com.nitsutech.casthub.core.model.WearLayoutConfig;
@@ -70,12 +79,6 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
     private TextView tvRotaryHud;
     private PagesAdapter pagesAdapter;
 
-    private TextView boundHeaderTv;
-    private TextView boundMediaTitle;
-    private TextView boundVolLabel;
-    private TextView boundOmniStatus;
-    private LinearLayout boundOmniContainer;
-
     private AlertDialog activeBrightnessDialog;
     private TextView dlgBrightPct;
     private TextView dlgDimmerToggle;
@@ -85,6 +88,19 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
     private LinearLayout dlgPresets;
     private boolean updatingDlgSeek;
     private Runnable pendingWatchBrightSend;
+
+    private AlertDialog activeQueueDialog;
+    private TextView dlgQueueSubtitle;
+    private TextView dlgQueueRefresh;
+    private LinearLayout dlgQueueStBanner;
+    private TextView dlgQueueLinkSt;
+    private View dlgQueueLoading;
+    private TextView dlgQueueEmpty;
+    private RecyclerView dlgQueueRv;
+    private WearQueueAdapter dlgQueueAdapter;
+    private final List<YoutubeQueueClient.QueueItem> dlgQueueItems = new ArrayList<>();
+    private boolean dlgQueueSmartTubeMode;
+    private String dlgQueueLastMediaSig = "";
 
     private boolean localTouchpadOverride;
     private boolean hasLocalPadOverride;
@@ -107,6 +123,15 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
             mainHandler.postDelayed(this, 3000L);
         }
     };
+
+    private final WearVoiceStreamer voiceStreamer = new WearVoiceStreamer();
+    private boolean wearVoiceStreamingActive;
+    private final ActivityResultLauncher<String> micPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+                if (!granted) {
+                    Toast.makeText(this, R.string.voice_mic_permission_required, Toast.LENGTH_SHORT).show();
+                }
+            });
 
     private final ActivityResultLauncher<Intent> voiceLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -142,6 +167,19 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                     app.getBridgeClient().requestOmniState();
                 }
             }
+
+            @Override
+            public void onPageScrollStateChanged(int state) {
+                if (state == ViewPager2.SCROLL_STATE_IDLE && pagesAdapter.isLooping()) {
+                    int pos = viewPager.getCurrentItem();
+                    int count = pagesAdapter.getItemCount();
+                    if (pos == 0) {
+                        viewPager.setCurrentItem(pagesAdapter.lastRealPosition(), false);
+                    } else if (pos == count - 1) {
+                        viewPager.setCurrentItem(pagesAdapter.firstRealPosition(), false);
+                    }
+                }
+            }
         });
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -171,6 +209,7 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
 
     @Override
     protected void onStop() {
+        voiceStreamer.stop();
         mainHandler.removeCallbacks(statusPoller);
         app.getBridgeClient().removeListener(this);
         super.onStop();
@@ -224,15 +263,36 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
     private void reloadUiFromStore() {
         updateHeaderTvText();
         pagesAdapter.refreshPages(app.getProfileStore().getWearLayoutConfig().getEnabledPages());
+        pagesAdapter.notifyPageChanged(WearLayoutConfig.PAGE_REMOTE);
         rebuildOmniButtonsIfBound();
     }
 
+    private RecyclerView getPagerRecyclerView() {
+        if (viewPager != null && viewPager.getChildCount() > 0) {
+            View child = viewPager.getChildAt(0);
+            if (child instanceof RecyclerView) {
+                return (RecyclerView) child;
+            }
+        }
+        return null;
+    }
+
     private void updateHeaderTvText() {
-        if (boundHeaderTv == null) return;
+        RecyclerView rv = getPagerRecyclerView();
+        if (rv == null) return;
+        for (int i = 0; i < rv.getChildCount(); i++) {
+            updateHeaderTvInRoot(rv.getChildAt(i));
+        }
+    }
+
+    private void updateHeaderTvInRoot(View root) {
+        if (root == null) return;
+        TextView headerTv = root.findViewById(R.id.tvWearHeaderTv);
+        if (headerTv == null) return;
         TvProfile active = app.getProfileStore().getActiveOrFirstTv();
         TvConnectionState state = resolveEffectiveConnectionState(active, app.getBridgeClient().getLiveState());
         String displayName = active != null ? active.getName() : getString(R.string.app_name);
-        boundHeaderTv.setText(displayName + " ▾");
+        headerTv.setText(displayName + " ▾");
 
         int bgRes;
         int dotColor;
@@ -254,10 +314,10 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
             textColor = Color.parseColor("#FCA5A5");
             cdRes = R.string.cd_tv_status_disconnected;
         }
-        boundHeaderTv.setBackgroundResource(bgRes);
-        boundHeaderTv.setTextColor(textColor);
-        TextViewCompat.setCompoundDrawableTintList(boundHeaderTv, ColorStateList.valueOf(dotColor));
-        boundHeaderTv.setContentDescription(getString(cdRes, displayName));
+        headerTv.setBackgroundResource(bgRes);
+        headerTv.setTextColor(textColor);
+        TextViewCompat.setCompoundDrawableTintList(headerTv, ColorStateList.valueOf(dotColor));
+        headerTv.setContentDescription(getString(cdRes, displayName));
     }
 
     private TvConnectionState resolveEffectiveConnectionState(
@@ -310,18 +370,28 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         }
     }
 
+    private void navigateToRemoteHome(boolean smooth) {
+        int idx = pagesAdapter.indexOf(WearLayoutConfig.PAGE_REMOTE);
+        if (idx < 0) {
+            idx = pagesAdapter.firstRealPosition();
+        }
+        if (pagesAdapter.getItemCount() > 0) {
+            viewPager.setCurrentItem(idx, smooth);
+        }
+    }
+
     private void enterMouseMode() {
         mouseModeActive = true;
         viewPager.setUserInputEnabled(false);
-        viewPager.setCurrentItem(0, false);
-        pagesAdapter.notifyItemChanged(0);
+        navigateToRemoteHome(false);
+        pagesAdapter.notifyPageChanged(WearLayoutConfig.PAGE_REMOTE);
     }
 
     private void exitMouseMode() {
         mouseModeActive = false;
         viewPager.setUserInputEnabled(true);
         app.getBridgeClient().sendPointerHide();
-        pagesAdapter.notifyItemChanged(0);
+        pagesAdapter.notifyPageChanged(WearLayoutConfig.PAGE_REMOTE);
     }
 
     private void toggleTouchpadMode() {
@@ -338,8 +408,8 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
             lastRemoteConfigUpdatedAtMs = cfg.getUpdatedAtMs();
         }
         saveLocalPadPrefs();
-        pagesAdapter.notifyItemChanged(0);
-        viewPager.setCurrentItem(0, true);
+        pagesAdapter.notifyPageChanged(WearLayoutConfig.PAGE_REMOTE);
+        navigateToRemoteHome(true);
     }
 
     private void adjustVolumeWithFeedback(int delta) {
@@ -429,11 +499,94 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 () -> executeAction(WearLayoutConfig.ACT_REWIND)));
         rows.add(new RowEntry(R.drawable.ic_fast_forward, getString(R.string.action_fast_forward),
                 () -> executeAction(WearLayoutConfig.ACT_FAST_FORWARD)));
+        rows.add(new RowEntry(R.drawable.ic_queue_list, getString(R.string.yt_queue_title),
+                this::openWearYoutubeQueue));
         rows.add(new RowEntry(R.drawable.ic_touchpad, getString(R.string.action_toggle_touchpad),
                 this::toggleTouchpadMode));
+        int curWidthPct = app.getProfileStore().getWearLayoutConfig().getTouchpadWidthPercent();
+        rows.add(new RowEntry(R.drawable.ic_touchpad, getString(R.string.action_touchpad_width, curWidthPct),
+                this::showWearTouchpadWidthDialog));
         rows.add(new RowEntry(R.drawable.ic_play_pause, getString(R.string.action_pause_all),
                 () -> app.getBridgeClient().sendBatchKey(RemoteMessages.KEYCODE_MEDIA_PAUSE)));
+        rows.add(new RowEntry(R.drawable.ic_apps, getString(R.string.wear_edit_shortcuts),
+                this::showWearShortcutEditor));
         return rows;
+    }
+
+    private void showWearTouchpadWidthDialog() {
+        final int[] presets = {55, 65, 72, 85, 100};
+        WearLayoutConfig config = app.getProfileStore().getWearLayoutConfig();
+        int current = config.getTouchpadWidthPercent();
+        String[] labels = new String[presets.length];
+        for (int i = 0; i < presets.length; i++) {
+            labels[i] = presets[i] == current ? (presets[i] + "% \u2713") : (presets[i] + "%");
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.dialog_touchpad_width_title)
+                .setItems(labels, (d, which) -> {
+                    config.setTouchpadWidthPercent(presets[which]);
+                    app.getBridgeClient().updateWearLayoutConfig(config);
+                    pagesAdapter.notifyPageChanged(WearLayoutConfig.PAGE_REMOTE);
+                })
+                .show();
+    }
+
+    private void showWearShortcutEditor() {
+        WearLayoutConfig config = app.getProfileStore().getWearLayoutConfig();
+        List<WearLayoutConfig.ToggleItem> buttons = config.getRemoteButtons();
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (12 * getResources().getDisplayMetrics().density);
+        list.setPadding(pad, pad / 2, pad, pad / 2);
+        scroll.addView(list);
+        Runnable[] render = new Runnable[1];
+        render[0] = () -> {
+            list.removeAllViews();
+            for (int i = 0; i < buttons.size(); i++) {
+                final int index = i;
+                WearLayoutConfig.ToggleItem item = buttons.get(i);
+                LinearLayout row = new LinearLayout(this);
+                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                CheckBox enabled = new CheckBox(this);
+                enabled.setText(labelForAction(item.id));
+                enabled.setTextColor(Color.WHITE);
+                enabled.setChecked(item.enabled);
+                enabled.setOnCheckedChangeListener((button, checked) -> item.enabled = checked);
+                row.addView(enabled, new LinearLayout.LayoutParams(0, -2, 1f));
+                ImageButton up = new ImageButton(this);
+                up.setImageResource(R.drawable.ic_arrow_up);
+                up.setContentDescription(getString(R.string.wear_move_up));
+                up.setEnabled(index > 0);
+                up.setOnClickListener(v -> {
+                    Collections.swap(buttons, index, index - 1);
+                    render[0].run();
+                });
+                row.addView(up, new LinearLayout.LayoutParams(pad * 3, pad * 3));
+                ImageButton down = new ImageButton(this);
+                down.setImageResource(R.drawable.ic_arrow_down);
+                down.setContentDescription(getString(R.string.wear_move_down));
+                down.setEnabled(index < buttons.size() - 1);
+                down.setOnClickListener(v -> {
+                    Collections.swap(buttons, index, index + 1);
+                    render[0].run();
+                });
+                row.addView(down, new LinearLayout.LayoutParams(pad * 3, pad * 3));
+                list.addView(row);
+            }
+        };
+        render[0].run();
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.wear_edit_shortcuts)
+                .setMessage(R.string.wear_edit_shortcuts_hint)
+                .setView(scroll)
+                .setNegativeButton(R.string.kbd_cancel, null)
+                .setPositiveButton(R.string.wear_edit_done, (dialog, which) -> {
+                    config.setRemoteButtons(buttons);
+                    app.getBridgeClient().updateWearLayoutConfig(config);
+                    pagesAdapter.notifyPageChanged(WearLayoutConfig.PAGE_REMOTE);
+                })
+                .show();
     }
 
     private void executeAction(String actionId) {
@@ -447,6 +600,9 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 break;
             case WearLayoutConfig.ACT_PLAY_PAUSE:
                 app.getBridgeClient().sendKey(RemoteMessages.KEYCODE_MEDIA_PLAY_PAUSE, RemoteMessages.DIRECTION_SHORT);
+                break;
+            case WearLayoutConfig.ACT_CAPTIONS:
+                app.getBridgeClient().sendKey(RemoteMessages.KEYCODE_CAPTIONS, RemoteMessages.DIRECTION_SHORT);
                 break;
             case WearLayoutConfig.ACT_MUTE:
                 app.getBridgeClient().sendKey(RemoteMessages.KEYCODE_VOLUME_MUTE, RemoteMessages.DIRECTION_SHORT);
@@ -540,6 +696,7 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
             case WearLayoutConfig.ACT_HOME: return R.drawable.ic_home;
             case WearLayoutConfig.ACT_VOICE: return R.drawable.ic_mic;
             case WearLayoutConfig.ACT_PLAY_PAUSE: return R.drawable.ic_play_pause;
+            case WearLayoutConfig.ACT_CAPTIONS: return R.drawable.ic_captions;
             case WearLayoutConfig.ACT_KEYBOARD: return R.drawable.ic_keyboard;
             case WearLayoutConfig.ACT_MUTE: return R.drawable.ic_vol_mute;
             case WearLayoutConfig.ACT_POWER: return R.drawable.ic_power;
@@ -560,6 +717,7 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
             case WearLayoutConfig.ACT_HOME: return R.string.action_home;
             case WearLayoutConfig.ACT_VOICE: return R.string.action_voice;
             case WearLayoutConfig.ACT_PLAY_PAUSE: return R.string.action_play_pause;
+            case WearLayoutConfig.ACT_CAPTIONS: return R.string.action_captions;
             case WearLayoutConfig.ACT_KEYBOARD: return R.string.action_keyboard;
             case WearLayoutConfig.ACT_MUTE: return R.string.action_mute;
             case WearLayoutConfig.ACT_POWER: return R.string.action_power;
@@ -575,31 +733,75 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
     }
 
     private final class PagesAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
-        private final List<String> pages = new ArrayList<>();
+        private final List<String> realPages = new ArrayList<>();
+        private final List<String> adapterPages = new ArrayList<>();
 
         void refreshPages(List<String> newPages) {
-            case WearLayoutConfig.ACT_CAPTIONS:
-                app.getBridgeClient().sendKey(RemoteMessages.KEYCODE_CAPTIONS, RemoteMessages.DIRECTION_SHORT);
-                break;
-            if (pages.equals(newPages)) {
+            if (realPages.equals(newPages)) {
                 return;
             }
-            pages.clear();
-            pages.addAll(newPages);
+            boolean wasEmpty = realPages.isEmpty();
+            String currentPageId = pageAt(viewPager.getCurrentItem());
+
+            realPages.clear();
+            realPages.addAll(newPages);
+            adapterPages.clear();
+            if (realPages.size() >= 2) {
+                adapterPages.add(realPages.get(realPages.size() - 1));
+                adapterPages.addAll(realPages);
+                adapterPages.add(realPages.get(0));
+            } else {
+                adapterPages.addAll(realPages);
+            }
             notifyDataSetChanged();
+
+            if (adapterPages.isEmpty()) return;
+            int targetPos = -1;
+            if (!wasEmpty && !currentPageId.isEmpty()) {
+                targetPos = indexOf(currentPageId);
+            }
+            if (targetPos < 0) {
+                targetPos = indexOf(WearLayoutConfig.PAGE_REMOTE);
+            }
+            if (targetPos < 0) {
+                targetPos = firstRealPosition();
+            }
+            viewPager.setCurrentItem(targetPos, false);
+        }
+
+        boolean isLooping() {
+            return realPages.size() >= 2;
+        }
+
+        int firstRealPosition() {
+            return isLooping() ? 1 : 0;
+        }
+
+        int lastRealPosition() {
+            return isLooping() ? realPages.size() : Math.max(0, realPages.size() - 1);
         }
 
         int indexOf(String pageId) {
-            return pages.indexOf(pageId);
+            int realIdx = realPages.indexOf(pageId);
+            if (realIdx < 0) return -1;
+            return isLooping() ? realIdx + 1 : realIdx;
         }
 
         String pageAt(int pos) {
-            return pos >= 0 && pos < pages.size() ? pages.get(pos) : "";
+            return pos >= 0 && pos < adapterPages.size() ? adapterPages.get(pos) : "";
+        }
+
+        void notifyPageChanged(String pageId) {
+            for (int i = 0; i < adapterPages.size(); i++) {
+                if (pageId.equals(adapterPages.get(i))) {
+                    notifyItemChanged(i);
+                }
+            }
         }
 
         @Override
         public int getItemViewType(int position) {
-            String page = pages.get(position);
+            String page = adapterPages.get(position);
             if (WearLayoutConfig.PAGE_NOW_PLAYING.equals(page)) return 1;
             if (WearLayoutConfig.PAGE_QUICK_ACTIONS.equals(page)) return 2;
             if (WearLayoutConfig.PAGE_TV_SWITCHER.equals(page)) return 3;
@@ -650,15 +852,29 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         }
 
         @Override
+        public void onViewAttachedToWindow(@NonNull RecyclerView.ViewHolder holder) {
+            super.onViewAttachedToWindow(holder);
+            int type = holder.getItemViewType();
+            View root = holder.itemView;
+            if (type == 0) {
+                updateHeaderTvInRoot(root);
+            } else if (type == 1) {
+                updateNowPlayingInRoot(root, app.getBridgeClient().getLiveState());
+            } else if (type == 5) {
+                rebuildOmniButtonsInRoot(root);
+            }
+        }
+
+        @Override
         public int getItemCount() {
-            return pages.size();
+            return adapterPages.size();
         }
     }
 
     private void bindRemotePage(View root) {
-        boundHeaderTv = root.findViewById(R.id.tvWearHeaderTv);
-        boundHeaderTv.setOnClickListener(v -> showQuickTvSelectorDialog());
-        updateHeaderTvText();
+        TextView headerTv = root.findViewById(R.id.tvWearHeaderTv);
+        headerTv.setOnClickListener(v -> showQuickTvSelectorDialog());
+        updateHeaderTvInRoot(root);
 
         WearLayoutConfig cfg = app.getProfileStore().getWearLayoutConfig();
         boolean useTouchpad = mouseModeActive || (hasLocalPadOverride
@@ -670,10 +886,17 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         TextView tpLabel = root.findViewById(R.id.tvWearTouchpadLabel);
         dpad.setVisibility(useTouchpad ? View.GONE : View.VISIBLE);
         touchpad.setVisibility(useTouchpad ? View.VISIBLE : View.GONE);
+        if (touchpad.getLayoutParams() instanceof ConstraintLayout.LayoutParams) {
+            ConstraintLayout.LayoutParams lp = (ConstraintLayout.LayoutParams) touchpad.getLayoutParams();
+            float pct = cfg.getTouchpadWidthPercent() / 100f;
+            if (Math.abs(lp.matchConstraintPercentWidth - pct) > 0.001f) {
+                lp.matchConstraintPercentWidth = pct;
+                touchpad.setLayoutParams(lp);
+            }
+        }
         tpLabel.setText(mouseModeActive ? R.string.mouse_mode_label : R.string.touchpad_label);
 
         root.post(() -> {
-            case WearLayoutConfig.ACT_CAPTIONS: return R.drawable.ic_captions;
             if (useTouchpad && root.getHeight() > 0) {
                 int edgePx = Math.round(48f * getResources().getDisplayMetrics().density);
                 ViewCompat.setSystemGestureExclusionRects(
@@ -694,7 +917,6 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 new WearDpadHoldListener(RemoteMessages.KEYCODE_DPAD_RIGHT, disp));
         root.findViewById(R.id.btnWearOk).setOnTouchListener(
                 new WearDpadHoldListener(RemoteMessages.KEYCODE_DPAD_CENTER, disp));
-            case WearLayoutConfig.ACT_CAPTIONS: return R.string.action_captions;
 
         WearTouchpadView tp = root.findViewById(R.id.wearTouchpadView);
         tp.setMouseMode(mouseModeActive);
@@ -763,9 +985,7 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
     }
 
     private void bindNowPlayingPage(View root) {
-        boundMediaTitle = root.findViewById(R.id.tvWearMediaTitle);
-        boundVolLabel = root.findViewById(R.id.tvWearVolLabel);
-        updateBoundLiveViews(app.getBridgeClient().getLiveState());
+        updateNowPlayingInRoot(root, app.getBridgeClient().getLiveState());
 
         root.findViewById(R.id.btnWearVolUp).setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
@@ -809,14 +1029,43 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
             v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             app.getBridgeClient().sendMediaControl("next");
         });
+        View btnQueue = root.findViewById(R.id.btnWearYoutubeQueue);
+        if (btnQueue != null) {
+            btnQueue.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                openWearYoutubeQueue();
+            });
+        }
     }
 
     private void updateBoundLiveViews(WatchBridgeClient.LiveWatchState st) {
         if (st == null) return;
         updateHeaderTvText();
+        if (st.omniRemoteFinderSupported != lastOmniFinderSupported) {
+            lastOmniFinderSupported = st.omniRemoteFinderSupported;
+            rebuildOmniButtonsIfBound();
+        }
+        RecyclerView rv = getPagerRecyclerView();
+        if (rv != null) {
+            for (int i = 0; i < rv.getChildCount(); i++) {
+                View child = rv.getChildAt(i);
+                updateNowPlayingInRoot(child, st);
+                refreshOmniTvStatusInRoot(child, st);
+            }
+        }
+        refreshBrightnessDialogViews(st);
+        onLiveMediaUpdatedForQueue(st);
+    }
+
+    private void updateNowPlayingInRoot(View root, WatchBridgeClient.LiveWatchState st) {
+        if (root == null || st == null) return;
+        TextView mediaTitle = root.findViewById(R.id.tvWearMediaTitle);
+        TextView volLabel = root.findViewById(R.id.tvWearVolLabel);
+        if (mediaTitle == null && volLabel == null) return;
+
         TvProfile active = app.getProfileStore().getActiveOrFirstTv();
         TvConnectionState connState = resolveEffectiveConnectionState(active, st);
-        if (boundMediaTitle != null) {
+        if (mediaTitle != null) {
             String nextTitle;
             if (st.mediaTitle != null && !st.mediaTitle.isEmpty()) {
                 nextTitle = st.mediaTitle;
@@ -836,35 +1085,33 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
             } else {
                 nextTitle = getString(R.string.page_now_playing);
             }
-            if (!nextTitle.contentEquals(boundMediaTitle.getText())) {
-                boundMediaTitle.setText(nextTitle);
+            if (!nextTitle.contentEquals(mediaTitle.getText())) {
+                mediaTitle.setText(nextTitle);
             }
-            if (!boundMediaTitle.isSelected()) {
-                boundMediaTitle.setSelected(true);
+            if (!mediaTitle.isSelected()) {
+                mediaTitle.setSelected(true);
             }
         }
-        if (boundVolLabel != null) {
+        if (volLabel != null) {
             if (st.volumeMax > 0 && st.volumeLevel >= 0) {
                 int pct = Math.round((st.volumeLevel * 100f) / st.volumeMax);
-                boundVolLabel.setText(st.volumeMuted
+                volLabel.setText(st.volumeMuted
                         ? getString(R.string.cd_mute)
                         : getString(R.string.vol_percent_format, st.volumeLevel, st.volumeMax, pct));
             } else {
-                boundVolLabel.setText(R.string.vol_pill_label);
+                volLabel.setText(R.string.vol_pill_label);
             }
         }
-        if (st.omniRemoteFinderSupported != lastOmniFinderSupported) {
-            lastOmniFinderSupported = st.omniRemoteFinderSupported;
-            rebuildOmniButtonsIfBound();
+        View btnQueue = root.findViewById(R.id.btnWearYoutubeQueue);
+        if (btnQueue != null) {
+            btnQueue.setVisibility(isYoutubeOrSmartTubeActive(st) ? View.VISIBLE : View.GONE);
         }
-        refreshOmniTvStatusViews(st);
-        refreshBrightnessDialogViews(st);
     }
 
     private void bindActionsGridPage(View root) {
         bindGridButton(root, R.id.btnGridOmniTv, this::openOmniTvSphereOrMenu);
         bindGridButton(root, R.id.btnGridBrightnessSlider, this::showWearBrightnessSliderDialog);
-        bindGridButton(root, R.id.btnGridVoice, () -> executeAction(WearLayoutConfig.ACT_VOICE));
+        bindVoiceGridButton(root);
         bindGridButton(root, R.id.btnGridKbd, () -> executeAction(WearLayoutConfig.ACT_KEYBOARD));
         bindGridButton(root, R.id.btnGridPower, () -> executeAction(WearLayoutConfig.ACT_POWER));
         bindGridButton(root, R.id.btnGridMouse, () -> executeAction(WearLayoutConfig.ACT_MOUSE));
@@ -876,6 +1123,7 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         bindGridButton(root, R.id.btnGridTogglePad, this::toggleTouchpadMode);
         bindGridButton(root, R.id.btnGridSwitchTv,
                 () -> navigateToPage(WearLayoutConfig.PAGE_TV_SWITCHER, this::showQuickTvSelectorDialog));
+        bindGridButton(root, R.id.btnGridQueue, this::openWearYoutubeQueue);
     }
 
     private void bindAppsGridPage(View root) {
@@ -899,6 +1147,103 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
+    private void bindVoiceGridButton(View root) {
+        View btn = root.findViewById(R.id.btnGridVoice);
+        if (btn == null) return;
+        ImageView icon = findFirstImageView(btn);
+        final long holdThresholdMs = 450L;
+        final int touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
+        final float[] downX = { 0f };
+        final float[] downY = { 0f };
+        final boolean[] cancelledGesture = { false };
+        Runnable startVoice = () -> {
+            if (cancelledGesture[0] || !btn.isPressed() || wearVoiceStreamingActive) return;
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED) {
+                cancelledGesture[0] = true;
+                btn.setPressed(false);
+                Toast.makeText(this, R.string.voice_mic_permission_required, Toast.LENGTH_SHORT).show();
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO);
+                return;
+            }
+            btn.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            setWearVoiceVisual(icon, true);
+            voiceStreamer.start(app.getBridgeClient(), new WearVoiceStreamer.Listener() {
+                @Override
+                public void onVoiceStopped() {
+                    setWearVoiceVisual(icon, false);
+                }
+
+                @Override
+                public void onVoiceError(int errorResId) {
+                    setWearVoiceVisual(icon, false);
+                    Toast.makeText(WearMainActivity.this, errorResId, Toast.LENGTH_SHORT).show();
+                }
+            });
+        };
+
+        btn.setOnTouchListener((v, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    cancelledGesture[0] = false;
+                    downX[0] = event.getX();
+                    downY[0] = event.getY();
+                    v.setPressed(true);
+                    v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                    mainHandler.postDelayed(startVoice, holdThresholdMs);
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    float dx = Math.abs(event.getX() - downX[0]);
+                    float dy = Math.abs(event.getY() - downY[0]);
+                    if (dx > touchSlop || dy > touchSlop) {
+                        cancelledGesture[0] = true;
+                        mainHandler.removeCallbacks(startVoice);
+                        if (wearVoiceStreamingActive) {
+                            voiceStreamer.stop();
+                            setWearVoiceVisual(icon, false);
+                        }
+                        v.setPressed(false);
+                        if (v.getParent() != null) {
+                            v.getParent().requestDisallowInterceptTouchEvent(false);
+                        }
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    mainHandler.removeCallbacks(startVoice);
+                    cancelledGesture[0] = true;
+                    v.setPressed(false);
+                    if (wearVoiceStreamingActive) {
+                        voiceStreamer.stop();
+                        setWearVoiceVisual(icon, false);
+                    }
+                    return true;
+                default:
+                    return false;
+            }
+        });
+    }
+
+    private void setWearVoiceVisual(ImageView icon, boolean active) {
+        wearVoiceStreamingActive = active;
+        if (icon == null) return;
+        int color = active ? Color.parseColor("#D93025") : Color.parseColor("#1F1F1F");
+        ImageViewCompat.setImageTintList(icon, ColorStateList.valueOf(color));
+    }
+
+    private static ImageView findFirstImageView(View root) {
+        if (root instanceof ImageView) return (ImageView) root;
+        if (root instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) root;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                ImageView found = findFirstImageView(vg.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
     private void openOmniTvSphereOrMenu() {
         app.getBridgeClient().requestOmniState();
         navigateToPage(WearLayoutConfig.PAGE_OMNITV, this::showOmniFallbackMenuDialog);
@@ -907,41 +1252,57 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
     private void showOmniFallbackMenuDialog() {
         boolean finderSupported = app.getBridgeClient().getLiveState().omniRemoteFinderSupported;
         List<String> rawEnabled = app.getProfileStore().getWearLayoutConfig().getEnabledOmniButtons();
-        List<String> enabled = new ArrayList<>();
+        List<String> actionIds = new ArrayList<>();
+        List<String> labelsList = new ArrayList<>();
         for (String id : rawEnabled) {
             if (WearLayoutConfig.OMNI_FIND_REMOTE.equals(id) && !finderSupported) continue;
-            enabled.add(id);
-        }
-        String[] labels = new String[enabled.size()];
-        for (int i = 0; i < enabled.size(); i++) {
-            labels[i] = getString(labelForOmniAction(enabled.get(i)));
+            actionIds.add(id);
+            labelsList.add(getString(labelForOmniAction(id)));
+            if (WearLayoutConfig.OMNI_FIND_REMOTE.equals(id)) {
+                actionIds.add("STOP_FIND_REMOTE");
+                labelsList.add(getString(R.string.omni_btn_stop_find_remote));
+            }
         }
         new AlertDialog.Builder(this)
                 .setTitle(R.string.page_omnitv)
-                .setItems(labels, (d, which) -> {
-                    if (which >= 0 && which < enabled.size()) {
-                        handleWearOmniAction(enabled.get(which));
+                .setItems(labelsList.toArray(new String[0]), (d, which) -> {
+                    if (which >= 0 && which < actionIds.size()) {
+                        String chosen = actionIds.get(which);
+                        if ("STOP_FIND_REMOTE".equals(chosen)) {
+                            stopFindRemote();
+                        } else {
+                            handleWearOmniAction(chosen);
+                        }
                     }
                 })
                 .show();
     }
 
     private void bindOmniTvPage(View root) {
-        boundOmniStatus = root.findViewById(R.id.tvWearOmniStatus);
-        boundOmniContainer = root.findViewById(R.id.containerWearOmniButtons);
-        if (boundOmniStatus != null) {
-            boundOmniStatus.setOnClickListener(v -> {
+        TextView omniStatus = root.findViewById(R.id.tvWearOmniStatus);
+        if (omniStatus != null) {
+            omniStatus.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                 app.getBridgeClient().requestOmniState();
             });
         }
-        rebuildOmniButtonsIfBound();
+        rebuildOmniButtonsInRoot(root);
         app.getBridgeClient().requestOmniState();
     }
 
     private void rebuildOmniButtonsIfBound() {
-        if (boundOmniContainer == null) return;
-        boundOmniContainer.removeAllViews();
+        RecyclerView rv = getPagerRecyclerView();
+        if (rv == null) return;
+        for (int i = 0; i < rv.getChildCount(); i++) {
+            rebuildOmniButtonsInRoot(rv.getChildAt(i));
+        }
+    }
+
+    private void rebuildOmniButtonsInRoot(View root) {
+        if (root == null) return;
+        LinearLayout omniContainer = root.findViewById(R.id.containerWearOmniButtons);
+        if (omniContainer == null) return;
+        omniContainer.removeAllViews();
         boolean finderSupported = app.getBridgeClient().getLiveState().omniRemoteFinderSupported;
         lastOmniFinderSupported = finderSupported;
         List<String> enabled = app.getProfileStore().getWearLayoutConfig().getEnabledOmniButtons();
@@ -995,28 +1356,49 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                 handleWearOmniAction(id);
             });
-            boundOmniContainer.addView(card);
+            if (WearLayoutConfig.OMNI_CYCLE_BRIGHTNESS.equals(id)) {
+                card.setOnLongClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    triggerCycleBrightnessReverse();
+                    return true;
+                });
+            } else if (WearLayoutConfig.OMNI_FIND_REMOTE.equals(id)) {
+                card.setOnLongClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    stopFindRemote();
+                    return true;
+                });
+                tvBadge.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                    stopFindRemote();
+                });
+            }
+            omniContainer.addView(card);
         }
-        refreshOmniTvStatusViews(app.getBridgeClient().getLiveState());
+        refreshOmniTvStatusInRoot(root, app.getBridgeClient().getLiveState());
     }
 
-    private void refreshOmniTvStatusViews(WatchBridgeClient.LiveWatchState st) {
-        if (st == null) return;
-        if (boundOmniStatus != null) {
+    private void refreshOmniTvStatusInRoot(View root, WatchBridgeClient.LiveWatchState st) {
+        if (root == null || st == null) return;
+        TextView omniStatus = root.findViewById(R.id.tvWearOmniStatus);
+        LinearLayout omniContainer = root.findViewById(R.id.containerWearOmniButtons);
+        if (omniStatus == null && omniContainer == null) return;
+
+        if (omniStatus != null) {
             if (st.omniReachable) {
-                boundOmniStatus.setBackgroundResource(R.drawable.bg_wear_pill_connected);
-                boundOmniStatus.setTextColor(Color.parseColor("#A7F3D0"));
-                boundOmniStatus.setText(getString(R.string.omni_status_fmt,
+                omniStatus.setBackgroundResource(R.drawable.bg_wear_pill_connected);
+                omniStatus.setTextColor(Color.parseColor("#A7F3D0"));
+                omniStatus.setText(getString(R.string.omni_status_fmt,
                         st.omniDimmerPct, getString(st.omniDimmerOn ? R.string.omni_on : R.string.omni_off)));
             } else {
-                boundOmniStatus.setBackgroundResource(R.drawable.bg_wear_pill_disconnected);
-                boundOmniStatus.setTextColor(Color.parseColor("#9AA6B8"));
-                boundOmniStatus.setText(R.string.omni_status_offline);
+                omniStatus.setBackgroundResource(R.drawable.bg_wear_pill_disconnected);
+                omniStatus.setTextColor(Color.parseColor("#9AA6B8"));
+                omniStatus.setText(R.string.omni_status_offline);
             }
         }
-        if (boundOmniContainer == null) return;
-        for (int i = 0; i < boundOmniContainer.getChildCount(); i++) {
-            View child = boundOmniContainer.getChildAt(i);
+        if (omniContainer == null) return;
+        for (int i = 0; i < omniContainer.getChildCount(); i++) {
+            View child = omniContainer.getChildAt(i);
             Object tag = child.getTag();
             if (!(tag instanceof String)) continue;
             String id = (String) tag;
@@ -1038,9 +1420,19 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 ImageViewCompat.setImageTintList(iv, ColorStateList.valueOf(
                         (active || isHero) ? Color.parseColor("#56CCF2") : Color.parseColor("#9AA6B8")));
                 String badge = badgeForOmniAction(id, st);
-                tvBadge.setVisibility(badge.isEmpty() ? View.GONE : View.VISIBLE);
-                tvBadge.setText(badge);
-                tvBadge.setTextColor(active ? Color.parseColor("#34D399") : Color.parseColor("#9AA6B8"));
+                if (WearLayoutConfig.OMNI_FIND_REMOTE.equals(id)) {
+                    tvBadge.setVisibility(View.VISIBLE);
+                    tvBadge.setText(R.string.omni_stop);
+                    tvBadge.setBackgroundResource(active ? R.drawable.bg_wear_pill_blue : R.drawable.bg_wear_pill);
+                    tvBadge.setTextColor(Color.parseColor(active ? "#041E2B" : "#FCA5A5"));
+                    float d = getResources().getDisplayMetrics().density;
+                    tvBadge.setPadding(Math.round(8 * d), Math.round(3 * d),
+                            Math.round(8 * d), Math.round(3 * d));
+                } else {
+                    tvBadge.setVisibility(badge.isEmpty() ? View.GONE : View.VISIBLE);
+                    tvBadge.setText(badge);
+                    tvBadge.setTextColor(active ? Color.parseColor("#34D399") : Color.parseColor("#9AA6B8"));
+                }
             }
         }
     }
@@ -1054,6 +1446,14 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
             case WearLayoutConfig.OMNI_SLEEP_TIMER:
                 showWearSleepTimerDialog();
                 return;
+            case WearLayoutConfig.OMNI_FIND_REMOTE: {
+                boolean stop = app.getBridgeClient().getLiveState().omniRemoteFinderRinging;
+                app.getBridgeClient().sendOmniAction(stop ? "stop_find_my_remote" : "find_my_remote");
+                Toast.makeText(this,
+                        stop ? R.string.msg_find_remote_stopped : R.string.msg_find_remote_ringing,
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
             default:
                 break;
         }
@@ -1061,6 +1461,18 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         if (action == null) return;
         app.getBridgeClient().sendOmniAction(action);
         Toast.makeText(this, getString(R.string.omni_sent_fmt, getString(labelForOmniAction(id))),
+                Toast.LENGTH_SHORT).show();
+    }
+
+    private void stopFindRemote() {
+        app.getBridgeClient().sendOmniAction("stop_find_my_remote");
+        Toast.makeText(this, R.string.msg_find_remote_stopped, Toast.LENGTH_SHORT).show();
+    }
+
+    private void triggerCycleBrightnessReverse() {
+        app.getBridgeClient().sendOmniAction("cycle_brightness_reverse");
+        Toast.makeText(this,
+                getString(R.string.omni_sent_fmt, getString(R.string.omni_cycle_reverse_btn)),
                 Toast.LENGTH_SHORT).show();
     }
 
@@ -1084,6 +1496,11 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         dlgCycle.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             app.getBridgeClient().sendOmniAction("cycle_brightness");
+        });
+        dlgCycle.setOnLongClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            triggerCycleBrightnessReverse();
+            return true;
         });
         view.findViewById(R.id.btnWearDlgMinus).setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
@@ -1248,6 +1665,266 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                     }
                 })
                 .show();
+    }
+
+    private static boolean isYoutubeOrSmartTubeActive(WatchBridgeClient.LiveWatchState st) {
+        if (st == null) return false;
+        return YoutubeQueueClient.isYoutubeOrSmartTubePackage(st.foregroundPackage)
+                || YoutubeQueueClient.isYoutubeOrSmartTubePackage(st.mediaPackage);
+    }
+
+    private static boolean isSmartTubeActive(WatchBridgeClient.LiveWatchState st) {
+        if (st == null) return false;
+        return YoutubeQueueClient.isSmartTubePackage(st.foregroundPackage)
+                || YoutubeQueueClient.isSmartTubePackage(st.mediaPackage);
+    }
+
+    private void openWearYoutubeQueue() {
+        if (activeQueueDialog != null && activeQueueDialog.isShowing()) {
+            return;
+        }
+        WatchBridgeClient.LiveWatchState st = app.getBridgeClient().getLiveState();
+        dlgQueueSmartTubeMode = isSmartTubeActive(st);
+        dlgQueueItems.clear();
+        dlgQueueLastMediaSig = (st.mediaTitle != null ? st.mediaTitle : "")
+                + "|" + (st.mediaSubtitle != null ? st.mediaSubtitle : "");
+
+        View view = LayoutInflater.from(this).inflate(R.layout.dialog_wear_youtube_queue, null);
+        dlgQueueSubtitle = view.findViewById(R.id.tvWearQueueSubtitle);
+        dlgQueueRefresh = view.findViewById(R.id.btnWearQueueRefresh);
+        dlgQueueStBanner = view.findViewById(R.id.layoutWearQueueStBanner);
+        dlgQueueLinkSt = view.findViewById(R.id.btnWearQueueLinkSt);
+        dlgQueueLoading = view.findViewById(R.id.pbWearQueueLoading);
+        dlgQueueEmpty = view.findViewById(R.id.tvWearQueueEmpty);
+        dlgQueueRv = view.findViewById(R.id.rvWearQueue);
+
+        dlgQueueAdapter = new WearQueueAdapter(dlgQueueItems, this::onWearQueueItemClicked);
+        dlgQueueRv.setLayoutManager(new LinearLayoutManager(this));
+        dlgQueueRv.setAdapter(dlgQueueAdapter);
+
+        dlgQueueRefresh.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            requestWearQueueLoad(true);
+        });
+        dlgQueueLinkSt.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            openWearSmartTubeLinkDialog();
+        });
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(view)
+                .create();
+        dialog.setOnDismissListener(d -> {
+            activeQueueDialog = null;
+            dlgQueueSubtitle = null;
+            dlgQueueRefresh = null;
+            dlgQueueStBanner = null;
+            dlgQueueLinkSt = null;
+            dlgQueueLoading = null;
+            dlgQueueEmpty = null;
+            dlgQueueRv = null;
+            dlgQueueAdapter = null;
+            dlgQueueItems.clear();
+            app.getBridgeClient().closeYoutubeQueue();
+        });
+        activeQueueDialog = dialog;
+        dialog.show();
+
+        requestWearQueueLoad(false);
+    }
+
+    private void requestWearQueueLoad(boolean forceFetch) {
+        if (activeQueueDialog == null || !activeQueueDialog.isShowing()) return;
+        dlgQueueLoading.setVisibility(View.VISIBLE);
+        dlgQueueEmpty.setVisibility(View.GONE);
+        dlgQueueRv.setVisibility(View.GONE);
+        dlgQueueRefresh.setEnabled(false);
+        dlgQueueSubtitle.setText(R.string.yt_queue_subtitle_loading);
+
+        WatchBridgeClient.LiveWatchState st = app.getBridgeClient().getLiveState();
+        String title = st.mediaTitle != null ? st.mediaTitle : "";
+        String channel = st.mediaSubtitle != null ? st.mediaSubtitle : "";
+        app.getBridgeClient().fetchYoutubeQueue(dlgQueueSmartTubeMode, title, channel, forceFetch, res -> {
+            if (activeQueueDialog == null || !activeQueueDialog.isShowing()) return;
+            boolean ok = res != null && res.has("ok") && res.get("ok").getAsBoolean();
+            boolean needsWarning = res != null && res.has("needsWarning") && res.get("needsWarning").getAsBoolean();
+            boolean stLinked = res != null && res.has("smartTubeLinked") && res.get("smartTubeLinked").getAsBoolean();
+
+            if (dlgQueueSmartTubeMode && !stLinked) {
+                dlgQueueStBanner.setVisibility(View.VISIBLE);
+                dlgQueueLinkSt.setText(R.string.yt_queue_smarttube_link_btn);
+            } else {
+                dlgQueueStBanner.setVisibility(View.GONE);
+            }
+
+            if (ok && needsWarning) {
+                dlgQueueLoading.setVisibility(View.GONE);
+                dlgQueueRefresh.setEnabled(true);
+                new AlertDialog.Builder(this)
+                        .setTitle(R.string.yt_queue_warn_title)
+                        .setMessage(R.string.yt_queue_warn_message)
+                        .setNegativeButton(R.string.kbd_cancel, (d, w) -> {
+                            if (dlgQueueItems.isEmpty() && activeQueueDialog != null && activeQueueDialog.isShowing()) {
+                                activeQueueDialog.dismiss();
+                            } else if (dlgQueueRv != null && !dlgQueueItems.isEmpty()) {
+                                dlgQueueRv.setVisibility(View.VISIBLE);
+                            }
+                        })
+                        .setPositiveButton(R.string.yt_queue_warn_confirm, (d, w) -> requestWearQueueLoad(true))
+                        .show();
+                return;
+            }
+
+            dlgQueueLoading.setVisibility(View.GONE);
+            dlgQueueRefresh.setEnabled(true);
+            if (!ok) {
+                boolean notActive = res != null && res.has("notActive") && res.get("notActive").getAsBoolean();
+                if (dlgQueueSmartTubeMode && stLinked) {
+                    dlgQueueStBanner.setVisibility(View.VISIBLE);
+                    dlgQueueLinkSt.setText(R.string.yt_queue_smarttube_relink_btn);
+                }
+                String err = res != null && res.has("error") && !res.get("error").isJsonNull()
+                        ? res.get("error").getAsString() : "";
+                dlgQueueRv.setVisibility(View.GONE);
+                dlgQueueEmpty.setVisibility(View.VISIBLE);
+                dlgQueueEmpty.setText(notActive
+                        ? getString(R.string.yt_queue_err_inactive)
+                        : getString(R.string.yt_queue_err_generic, err));
+                dlgQueueSubtitle.setText(R.string.yt_queue_title);
+                return;
+            }
+
+            List<YoutubeQueueClient.QueueItem> parsed = WatchBridgeClient.parseQueueItems(res);
+            dlgQueueItems.clear();
+            dlgQueueItems.addAll(parsed);
+            if (dlgQueueItems.isEmpty()) {
+                dlgQueueRv.setVisibility(View.GONE);
+                dlgQueueEmpty.setVisibility(View.VISIBLE);
+                dlgQueueEmpty.setText(R.string.yt_queue_empty);
+                dlgQueueSubtitle.setText(R.string.yt_queue_subtitle_upnext);
+                return;
+            }
+
+            dlgQueueEmpty.setVisibility(View.GONE);
+            dlgQueueRv.setVisibility(View.VISIBLE);
+            dlgQueueAdapter.notifyDataSetChanged();
+
+            boolean fromCache = res.has("fromCache") && res.get("fromCache").getAsBoolean();
+            boolean upNext = res.has("upNextRecommendations") && res.get("upNextRecommendations").getAsBoolean();
+            String plTitle = res.has("playlistTitle") && !res.get("playlistTitle").isJsonNull()
+                    ? res.get("playlistTitle").getAsString() : "";
+            if (!upNext && !plTitle.isEmpty()) {
+                dlgQueueSubtitle.setText(getString(
+                        fromCache ? R.string.yt_queue_subtitle_playlist_cached : R.string.yt_queue_subtitle_playlist,
+                        plTitle));
+            } else {
+                dlgQueueSubtitle.setText(fromCache
+                        ? R.string.yt_queue_subtitle_upnext_cached
+                        : R.string.yt_queue_subtitle_upnext);
+            }
+
+            int curPos = -1;
+            for (int i = 0; i < dlgQueueItems.size(); i++) {
+                if (dlgQueueItems.get(i).current) {
+                    curPos = i;
+                    break;
+                }
+            }
+            if (curPos > 0) {
+                dlgQueueRv.scrollToPosition(curPos);
+            }
+        });
+    }
+
+    private void onWearQueueItemClicked(YoutubeQueueClient.QueueItem item) {
+        if (item == null) return;
+        sendWearQueuePlay(item, false);
+    }
+
+    private void sendWearQueuePlay(YoutubeQueueClient.QueueItem item, boolean confirmToast) {
+        app.getBridgeClient().playYoutubeQueueItem(dlgQueueSmartTubeMode, item, confirmToast, res -> {
+            if (res == null) return;
+            boolean ok = res.has("ok") && res.get("ok").getAsBoolean();
+            boolean needsLink = res.has("needsSmartTubeLink") && res.get("needsSmartTubeLink").getAsBoolean();
+            boolean needsWarn = res.has("needsWarning") && res.get("needsWarning").getAsBoolean();
+            if (needsLink) {
+                openWearSmartTubeLinkDialog();
+                return;
+            }
+            if (needsWarn) {
+                new AlertDialog.Builder(this)
+                        .setTitle(R.string.yt_queue_warn_title)
+                        .setMessage(R.string.yt_queue_warn_message)
+                        .setNegativeButton(R.string.kbd_cancel, null)
+                        .setPositiveButton(R.string.yt_queue_warn_confirm, (d, w) -> sendWearQueuePlay(item, true))
+                        .show();
+                return;
+            }
+            if (ok) {
+                for (YoutubeQueueClient.QueueItem q : dlgQueueItems) {
+                    q.current = q.videoId.equals(item.videoId);
+                }
+                if (dlgQueueAdapter != null) {
+                    dlgQueueAdapter.notifyDataSetChanged();
+                }
+                Toast.makeText(this, getString(R.string.yt_queue_msg_playing, item.title), Toast.LENGTH_SHORT).show();
+            } else {
+                String err = res.has("error") && !res.get("error").isJsonNull()
+                        ? res.get("error").getAsString() : "";
+                Toast.makeText(this, getString(R.string.yt_queue_err_generic, err), Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void openWearSmartTubeLinkDialog() {
+        float d = getResources().getDisplayMetrics().density;
+        int pad = Math.round(14 * d);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(pad, Math.round(6 * d), pad, 0);
+        EditText et = new EditText(this);
+        et.setHint(R.string.yt_queue_smarttube_dialog_hint);
+        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        box.addView(et);
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.yt_queue_smarttube_dialog_title)
+                .setMessage(R.string.yt_queue_smarttube_dialog_msg)
+                .setView(box)
+                .setNegativeButton(R.string.kbd_cancel, null)
+                .setPositiveButton(R.string.kbd_send, (dlg, w) -> {
+                    String code = et.getText() != null ? et.getText().toString().trim() : "";
+                    if (code.isEmpty()) return;
+                    app.getBridgeClient().linkSmartTubeCode(code, res -> {
+                        boolean ok = res != null && res.has("ok") && res.get("ok").getAsBoolean();
+                        if (ok) {
+                            Toast.makeText(this, R.string.yt_queue_smarttube_link_ok, Toast.LENGTH_SHORT).show();
+                            requestWearQueueLoad(true);
+                        } else {
+                            String err = res != null && res.has("error") && !res.get("error").isJsonNull()
+                                    ? res.get("error").getAsString() : "";
+                            Toast.makeText(this, getString(R.string.yt_queue_smarttube_link_err, err),
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    });
+                })
+                .show();
+    }
+
+    private void onLiveMediaUpdatedForQueue(WatchBridgeClient.LiveWatchState st) {
+        if (activeQueueDialog == null || !activeQueueDialog.isShowing() || dlgQueueItems.isEmpty()) {
+            return;
+        }
+        String sig = (st.mediaTitle != null ? st.mediaTitle : "")
+                + "|" + (st.mediaSubtitle != null ? st.mediaSubtitle : "");
+        if (sig.equals(dlgQueueLastMediaSig)) {
+            return;
+        }
+        dlgQueueLastMediaSig = sig;
+        int matched = YoutubeQueueClient.matchAndMarkCurrent(dlgQueueItems, st.mediaTitle, st.mediaSubtitle);
+        if (matched >= 0 && dlgQueueAdapter != null) {
+            dlgQueueAdapter.notifyDataSetChanged();
+        }
     }
 
     private static String remoteActionForWearOmni(String id) {
@@ -1420,7 +2097,7 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 app.getBridgeClient().requestStateRefresh();
                 Toast.makeText(this, getString(R.string.msg_tv_selected, tv.getName()),
                         Toast.LENGTH_SHORT).show();
-                viewPager.setCurrentItem(0, true);
+                navigateToRemoteHome(true);
             }));
         }
         rows.add(new RowEntry(R.drawable.ic_tv, getString(R.string.btn_sync_phone),
@@ -1485,6 +2162,82 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 super(itemView);
                 icon = itemView.findViewById(R.id.ivWearRowIcon);
                 label = itemView.findViewById(R.id.tvWearRowLabel);
+            }
+        }
+    }
+
+    private final class WearQueueAdapter extends RecyclerView.Adapter<WearQueueAdapter.QVH> {
+        interface OnItemClick {
+            void onClick(YoutubeQueueClient.QueueItem item);
+        }
+
+        private final List<YoutubeQueueClient.QueueItem> items;
+        private final OnItemClick listener;
+
+        WearQueueAdapter(List<YoutubeQueueClient.QueueItem> items, OnItemClick listener) {
+            this.items = items;
+            this.listener = listener;
+        }
+
+        @NonNull
+        @Override
+        public QVH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            View v = LayoutInflater.from(parent.getContext())
+                    .inflate(R.layout.item_wear_queue, parent, false);
+            return new QVH(v);
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull QVH h, int pos) {
+            YoutubeQueueClient.QueueItem item = items.get(pos);
+            h.card.setBackgroundResource(item.current
+                    ? R.drawable.bg_wear_omni_card_active
+                    : R.drawable.bg_wear_omni_card);
+            if (item.current) {
+                h.badge.setBackgroundResource(R.drawable.bg_wear_pill_blue);
+                h.badge.setText(R.string.yt_queue_badge_now);
+                h.badge.setTextColor(Color.parseColor("#041E2B"));
+                h.title.setTextColor(Color.parseColor("#C6EEFF"));
+            } else {
+                h.badge.setBackground(null);
+                h.badge.setText(String.valueOf(pos + 1));
+                h.badge.setTextColor(Color.parseColor("#9AA6B8"));
+                h.title.setTextColor(Color.parseColor("#F3F6FA"));
+            }
+            h.title.setText(item.title != null && !item.title.isEmpty() ? item.title : item.videoId);
+            StringBuilder meta = new StringBuilder();
+            if (item.channel != null && !item.channel.isEmpty()) {
+                meta.append(item.channel);
+            }
+            if (item.duration != null && !item.duration.isEmpty()) {
+                if (meta.length() > 0) meta.append(" · ");
+                meta.append(item.duration);
+            }
+            h.meta.setText(meta.toString());
+            h.meta.setVisibility(meta.length() > 0 ? View.VISIBLE : View.GONE);
+            h.card.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                listener.onClick(item);
+            });
+        }
+
+        @Override
+        public int getItemCount() {
+            return items.size();
+        }
+
+        final class QVH extends RecyclerView.ViewHolder {
+            final View card;
+            final TextView badge;
+            final TextView title;
+            final TextView meta;
+
+            QVH(@NonNull View itemView) {
+                super(itemView);
+                card = itemView.findViewById(R.id.cardWearQueueItem);
+                badge = itemView.findViewById(R.id.tvWearQueueBadge);
+                title = itemView.findViewById(R.id.tvWearQueueTitle);
+                meta = itemView.findViewById(R.id.tvWearQueueMeta);
             }
         }
     }

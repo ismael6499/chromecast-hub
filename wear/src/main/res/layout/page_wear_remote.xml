@@ -69,8 +69,8 @@
         android:id="@+id/btnCorner2"
         android:layout_width="32dp"
         android:layout_height="32dp"
-        android:layout_marginStart="14dp"
-        android:layout_marginBottom="4dp"
+        android:layout_marginStart="10dp"
+        android:layout_marginBottom="30dp"
         android:background="@drawable/bg_wear_circle_dark"
         android:contentDescription="@string/cd_corner_action"
         android:elevation="4dp"
@@ -84,8 +84,8 @@
         android:id="@+id/btnCorner3"
         android:layout_width="32dp"
         android:layout_height="32dp"
-        android:layout_marginEnd="14dp"
-        android:layout_marginBottom="4dp"
+        android:layout_marginEnd="10dp"
+        android:layout_marginBottom="30dp"
         android:background="@drawable/bg_wear_circle_dark"
         android:contentDescription="@string/cd_corner_action"
         android:elevation="4dp"
@@ -177,7 +177,6 @@
         android:id="@+id/wearTouchpadContainer"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginHorizontal="14dp"
         android:layout_marginTop="4dp"
         android:layout_marginBottom="4dp"
         android:background="@drawable/bg_wear_surface_card"
@@ -185,7 +184,8 @@
         app:layout_constraintBottom_toTopOf="@id/layoutWearBottomPills"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/tvWearHeaderTv">
+        app:layout_constraintTop_toBottomOf="@id/tvWearHeaderTv"
+        app:layout_constraintWidth_percent="0.72">
 
         <com.nitsutech.casthub.wear.ui.WearTouchpadView
             android:id="@+id/wearTouchpadView"
@@ -209,7 +209,7 @@
         android:id="@+id/layoutWearBottomPills"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="2dp"
+        android:layout_marginBottom="4dp"
         android:gravity="center"
         android:orientation="horizontal"
         app:layout_constraintBottom_toBottomOf="parent"

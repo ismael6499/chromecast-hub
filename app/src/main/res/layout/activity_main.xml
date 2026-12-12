@@ -675,6 +675,24 @@
                             android:layout_weight="1"
                             android:contentDescription="@string/btn_mute"
                             app:icon="@drawable/ic_vol_mute" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnMic"
+                            style="@style/Widget.CastHub.RemoteCircleButton"
+                            android:layout_width="0dp"
+                            android:layout_height="58dp"
+                            android:layout_weight="1"
+                            android:contentDescription="@string/btn_mic"
+                            app:icon="@drawable/ic_mic" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnGridKeyboard"
+                            style="@style/Widget.CastHub.RemoteCircleButton"
+                            android:layout_width="0dp"
+                            android:layout_height="58dp"
+                            android:layout_weight="1"
+                            android:contentDescription="@string/action_keyboard"
+                            app:icon="@drawable/ic_keyboard" />
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>

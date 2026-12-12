@@ -1,8 +1,10 @@
 package com.nitsutech.casthub.wear.data;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.util.Base64;
 
 import com.google.android.gms.tasks.Tasks;
@@ -12,8 +14,12 @@ import com.google.android.gms.wearable.DataMapItem;
 import com.google.android.gms.wearable.Node;
 import com.google.android.gms.wearable.Wearable;
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.reflect.TypeToken;
+import com.nitsutech.casthub.companion.YoutubeQueueClient;
 import com.nitsutech.casthub.core.crypto.TvCertificateManager;
 import com.nitsutech.casthub.core.model.TvConnectionState;
 import com.nitsutech.casthub.core.model.TvLiveStatus;
@@ -30,25 +36,41 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Hybrid Wear OS client: prefers Bluetooth DataLayer phone bridge, falling back to direct Wi-Fi TV control.
  */
 public final class WatchBridgeClient {
+    private static final String VOICE_TAG = "CastHubVoice";
     public static final String DATA_PATH_SYNC = "/casthub/sync";
     public static final String MSG_PATH_CMD = "/casthub/cmd";
     public static final String MSG_PATH_STATE = "/casthub/state";
     public static final String MSG_PATH_REQUEST_SYNC = "/casthub/request_sync";
     public static final String MSG_PATH_REQUEST_STATE = "/casthub/request_state";
+    public static final String MSG_PATH_YT_QUEUE = "/casthub/yt_queue";
+    public static final String MSG_PATH_VOICE_BEGIN = "/casthub/voice_begin";
+    public static final String MSG_PATH_VOICE_AUDIO = "/casthub/voice_audio";
+    public static final String MSG_PATH_VOICE_END = "/casthub/voice_end";
+    public static final String MSG_PATH_WEAR_CONFIG_UPDATE = "/casthub/wear_config_update";
     private static final int COMPANION_PORT = 8787;
     private static final long OFFLINE_DIRECT_RETRY_MS = 20000L;
+    private static final String PREFS_WEAR_QUEUE = "casthub_wear_yt_queue";
+    private static final long TOAST_SUPPRESSION_MS = 4L * 60L * 60L * 1000L;
+    private final Map<String, Integer> nonYtStrikes = new ConcurrentHashMap<>();
 
     public static final class LiveWatchState {
         public String tvId = "";
@@ -60,7 +82,9 @@ public final class WatchBridgeClient {
         public String mediaTitle = "";
         public String mediaSubtitle = "";
         public String mediaState = "";
+        public String mediaPackage = "";
         public String foregroundLabel = "";
+        public String foregroundPackage = "";
         public boolean omniReachable;
         public boolean omniDimmerOn;
         public int omniDimmerPct = 50;
@@ -103,7 +127,24 @@ public final class WatchBridgeClient {
     private final CopyOnWriteArraySet<Listener> listeners = new CopyOnWriteArraySet<>();
     private final LiveWatchState liveState = new LiveWatchState();
     private final Map<String, Long> lastDirectRetryMs = new ConcurrentHashMap<>();
+    private final YoutubeQueueClient directQueueClient = new YoutubeQueueClient();
+    private final Map<String, QueueCallback> pendingQueueCallbacks = new ConcurrentHashMap<>();
+    private final AtomicBoolean voiceUsingPhoneBridge = new AtomicBoolean(false);
+    private final AtomicBoolean directVoiceActive = new AtomicBoolean(false);
+    private final AtomicInteger directVoiceSessionId = new AtomicInteger(-1);
+    private final AtomicInteger voiceAudioChunkCount = new AtomicInteger(0);
+    private final AtomicInteger voiceSendFailureCount = new AtomicInteger(0);
+    private final Object directVoiceLock = new Object();
+    private static final int DIRECT_VOICE_PREBUFFER_CHUNKS = 64;
+    private final Deque<byte[]> directVoicePreBuffer = new ArrayDeque<>(DIRECT_VOICE_PREBUFFER_CHUNKS);
+    private volatile RemoteSession directVoiceSession;
+    private volatile List<Node> cachedVoiceNodes;
+    private final Map<String, YoutubeQueueClient.LoungeSession> directQueueSessions = new ConcurrentHashMap<>();
     private volatile boolean phoneBridgeLastSeen;
+
+    public interface QueueCallback {
+        void onResult(JsonObject result);
+    }
 
     public WatchBridgeClient(
             Context context,
@@ -143,6 +184,24 @@ public final class WatchBridgeClient {
 
     public void addListener(Listener l) {
         listeners.add(l);
+    }
+
+    public void updateWearLayoutConfig(WearLayoutConfig config) {
+        if (config == null) return;
+        config.migrateToLatest();
+        store.saveWearLayoutConfig(config);
+        byte[] payload = gson.toJson(config).getBytes(StandardCharsets.UTF_8);
+        executor.execute(() -> {
+            try {
+                List<Node> nodes = Tasks.await(Wearable.getNodeClient(context).getConnectedNodes());
+                if (nodes == null) return;
+                for (Node node : nodes) {
+                    Tasks.await(Wearable.getMessageClient(context).sendMessage(
+                            node.getId(), MSG_PATH_WEAR_CONFIG_UPDATE, payload));
+                }
+            } catch (Exception ignored) {
+            }
+        });
     }
 
     public void removeListener(Listener l) {
@@ -197,10 +256,15 @@ public final class WatchBridgeClient {
             }
             if (payload.savedTvs != null) {
                 store.replaceAllSyncedTvs(payload.activeTvId, payload.savedTvs);
-                if (store.getActiveOrFirstTv() == null) {
+                TvProfile active = store.getActiveOrFirstTv();
+                if (active == null) {
                     liveState.tvId = "";
                     liveState.tvName = "";
                     liveState.connectionState = TvConnectionState.DISCONNECTED;
+                    liveState.omniRemoteFinderSupported = false;
+                    notifyLiveState();
+                } else if (active.isRemoteFinderSupported() && !liveState.omniRemoteFinderSupported) {
+                    liveState.omniRemoteFinderSupported = true;
                     notifyLiveState();
                 }
             }
@@ -236,7 +300,9 @@ public final class WatchBridgeClient {
                 liveState.mediaTitle = "";
                 liveState.mediaSubtitle = "";
                 liveState.mediaState = "";
+                liveState.mediaPackage = "";
                 liveState.foregroundLabel = "";
+                liveState.foregroundPackage = "";
                 liveState.omniReachable = false;
                 liveState.omniRemoteFinderSupported = false;
                 liveState.omniRemoteFinderRinging = false;
@@ -247,7 +313,9 @@ public final class WatchBridgeClient {
             if (obj.has("mediaTitle")) liveState.mediaTitle = getStr(obj, "mediaTitle");
             if (obj.has("mediaSubtitle")) liveState.mediaSubtitle = getStr(obj, "mediaSubtitle");
             if (obj.has("mediaState")) liveState.mediaState = getStr(obj, "mediaState");
+            if (obj.has("mediaPackage")) liveState.mediaPackage = getStr(obj, "mediaPackage");
             if (obj.has("foregroundLabel")) liveState.foregroundLabel = getStr(obj, "foregroundLabel");
+            if (obj.has("foregroundPackage")) liveState.foregroundPackage = getStr(obj, "foregroundPackage");
             if (obj.has("omni") && obj.get("omni").isJsonObject()) {
                 applyOmniJson(obj.getAsJsonObject("omni"));
             }
@@ -292,6 +360,9 @@ public final class WatchBridgeClient {
         liveState.tvId = active.getId();
         liveState.tvName = active.getName();
         liveState.connectionState = state;
+        if (active.isRemoteFinderSupported()) {
+            liveState.omniRemoteFinderSupported = true;
+        }
         try {
             String json = httpGet(active.getHost(), "/api/status");
             JsonObject st = JsonParser.parseString(json).getAsJsonObject();
@@ -299,12 +370,17 @@ public final class WatchBridgeClient {
             liveState.volumeMax = st.has("volumeMax") ? st.get("volumeMax").getAsInt() : 0;
             liveState.volumeMuted = st.has("volumeMuted") && st.get("volumeMuted").getAsBoolean();
             liveState.foregroundLabel = getStr(st, "foregroundLabel");
+            liveState.foregroundPackage = getStr(st, "foregroundPackage");
             if (st.has("media") && st.get("media").isJsonObject()) {
                 JsonObject m = st.getAsJsonObject("media");
                 liveState.mediaTitle = getStr(m, "title");
                 liveState.mediaSubtitle = getStr(m, "subtitle");
                 liveState.mediaState = getStr(m, "state");
+                liveState.mediaPackage = getStr(m, "packageName");
+            } else {
+                liveState.mediaPackage = "";
             }
+            observeDirectPackages(active.getId(), liveState.foregroundPackage, liveState.mediaPackage);
         } catch (Exception ignored) {
         }
         notifyLiveState();
@@ -611,6 +687,139 @@ public final class WatchBridgeClient {
         }
     }
 
+    public boolean startVoiceSession() {
+        TvProfile active = store.getActiveOrFirstTv();
+        if (active == null) {
+            return false;
+        }
+        try {
+            List<Node> nodes = Tasks.await(Wearable.getNodeClient(context).getConnectedNodes());
+            if (nodes != null && !nodes.isEmpty()) {
+                cachedVoiceNodes = nodes;
+                voiceUsingPhoneBridge.set(true);
+                voiceAudioChunkCount.set(0);
+                voiceSendFailureCount.set(0);
+                byte[] tvBytes = active.getId().getBytes(StandardCharsets.UTF_8);
+                for (Node n : nodes) {
+                    Tasks.await(Wearable.getMessageClient(context)
+                            .sendMessage(n.getId(), MSG_PATH_VOICE_BEGIN, tvBytes));
+                }
+                return true;
+            }
+        } catch (Exception ignored) {
+        }
+
+        voiceUsingPhoneBridge.set(false);
+        RemoteSession session = sessionPool.getOrCreateSession(active);
+        if (!session.ensureConnected(3500L)) {
+            return false;
+        }
+        directVoiceActive.set(true);
+        directVoiceSessionId.set(-1);
+        directVoiceSession = session;
+        synchronized (directVoiceLock) {
+            directVoicePreBuffer.clear();
+        }
+        session.startVoiceInput(new RemoteSession.VoiceListener() {
+            @Override
+            public void onVoiceSessionStarted(int sessionId, String packageName) {
+                if (!directVoiceActive.get() || directVoiceSession != session) {
+                    return;
+                }
+                directVoiceSessionId.set(sessionId);
+                synchronized (directVoiceLock) {
+                    while (!directVoicePreBuffer.isEmpty() && directVoiceActive.get()) {
+                        byte[] chunk = directVoicePreBuffer.pollFirst();
+                        if (chunk != null) {
+                            session.sendVoicePayload(sessionId, chunk);
+                        }
+                    }
+                }
+            }
+
+            @Override
+            public void onVoiceSessionEnded(int sessionId) {
+                if (directVoiceSession == session) {
+                    directVoiceActive.set(false);
+                    directVoiceSessionId.compareAndSet(sessionId, -1);
+                    directVoiceSession = null;
+                    synchronized (directVoiceLock) {
+                        directVoicePreBuffer.clear();
+                    }
+                }
+            }
+        });
+        return true;
+    }
+
+    public void sendVoiceAudio(byte[] samples) {
+        if (samples == null || samples.length == 0) {
+            return;
+        }
+        if (voiceUsingPhoneBridge.get()) {
+            List<Node> nodes = cachedVoiceNodes;
+            if (nodes == null || nodes.isEmpty()) {
+                return;
+            }
+            int chunkCount = voiceAudioChunkCount.incrementAndGet();
+            if (chunkCount == 1 || chunkCount % 20 == 0) {
+                Log.d(VOICE_TAG, "Watch PCM chunks sent: " + chunkCount);
+            }
+            for (Node n : nodes) {
+                Wearable.getMessageClient(context).sendMessage(n.getId(), MSG_PATH_VOICE_AUDIO, samples)
+                        .addOnFailureListener(error -> {
+                            if (voiceSendFailureCount.incrementAndGet() == 1) {
+                                Log.w(VOICE_TAG, "Watch PCM message could not reach the phone", error);
+                            }
+                        });
+            }
+            return;
+        }
+        if (!directVoiceActive.get()) {
+            return;
+        }
+        RemoteSession session = directVoiceSession;
+        if (session == null) {
+            return;
+        }
+        int sid = directVoiceSessionId.get();
+        if (sid >= 0) {
+            session.sendVoicePayload(sid, samples);
+        } else {
+            synchronized (directVoiceLock) {
+                if (directVoicePreBuffer.size() >= DIRECT_VOICE_PREBUFFER_CHUNKS) {
+                    directVoicePreBuffer.pollFirst();
+                }
+                directVoicePreBuffer.offerLast(samples);
+            }
+        }
+    }
+
+    public void endVoiceSession() {
+        if (voiceUsingPhoneBridge.getAndSet(false)) {
+            List<Node> nodes = cachedVoiceNodes;
+            cachedVoiceNodes = null;
+            if (nodes != null) {
+                for (Node n : nodes) {
+                    Wearable.getMessageClient(context).sendMessage(n.getId(), MSG_PATH_VOICE_END, new byte[0]);
+                }
+            }
+            return;
+        }
+        boolean wasActive = directVoiceActive.getAndSet(false);
+        int sid = directVoiceSessionId.getAndSet(-1);
+        RemoteSession session = directVoiceSession;
+        directVoiceSession = null;
+        synchronized (directVoiceLock) {
+            directVoicePreBuffer.clear();
+        }
+        if (wasActive && session != null && sid >= 0) {
+            session.endVoiceSession(sid);
+        } else if (wasActive && session != null) {
+            session.cancelVoiceInput();
+        }
+    }
+
     private boolean sendToPhoneBridge(JsonObject cmd) {
         try {
             List<Node> nodes = Tasks.await(Wearable.getNodeClient(context).getConnectedNodes());
@@ -825,6 +1034,385 @@ public final class WatchBridgeClient {
         } catch (IllegalArgumentException e) {
             return TvConnectionState.DISCONNECTED;
         }
+    }
+
+    public void applyYoutubeQueueResponseJson(String json) {
+        try {
+            JsonObject obj = JsonParser.parseString(json).getAsJsonObject();
+            String requestId = getStr(obj, "requestId");
+            QueueCallback cb = !requestId.isEmpty() ? pendingQueueCallbacks.remove(requestId) : null;
+            if (cb != null) {
+                mainHandler.post(() -> cb.onResult(obj));
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void fetchYoutubeQueue(
+            boolean smartTubeMode,
+            String playingTitle,
+            String playingChannel,
+            boolean forceFetch,
+            QueueCallback callback) {
+        TvProfile active = store.getActiveOrFirstTv();
+        if (active == null) {
+            JsonObject err = new JsonObject();
+            err.addProperty("ok", false);
+            err.addProperty("error", "No active TV");
+            mainHandler.post(() -> callback.onResult(err));
+            return;
+        }
+        String reqId = UUID.randomUUID().toString();
+        JsonObject cmd = new JsonObject();
+        cmd.addProperty("type", "YT_QUEUE_GET");
+        cmd.addProperty("requestId", reqId);
+        cmd.addProperty("tvId", active.getId());
+        cmd.addProperty("smartTubeMode", smartTubeMode);
+        cmd.addProperty("playingTitle", playingTitle != null ? playingTitle : "");
+        cmd.addProperty("playingChannel", playingChannel != null ? playingChannel : "");
+        cmd.addProperty("forceFetch", forceFetch);
+
+        pendingQueueCallbacks.put(reqId, callback);
+        scheduleQueueTimeout(reqId, "GET");
+
+        executor.execute(() -> {
+            if (sendToPhoneBridge(cmd)) {
+                return;
+            }
+            pendingQueueCallbacks.remove(reqId);
+            JsonObject resp = fetchQueueDirect(active, smartTubeMode, playingTitle, playingChannel, forceFetch);
+            mainHandler.post(() -> callback.onResult(resp));
+        });
+    }
+
+    public void playYoutubeQueueItem(
+            boolean smartTubeMode,
+            YoutubeQueueClient.QueueItem item,
+            boolean confirmToast,
+            QueueCallback callback) {
+        TvProfile active = store.getActiveOrFirstTv();
+        if (active == null || item == null) {
+            JsonObject err = new JsonObject();
+            err.addProperty("ok", false);
+            err.addProperty("error", "No active TV");
+            mainHandler.post(() -> callback.onResult(err));
+            return;
+        }
+        String reqId = UUID.randomUUID().toString();
+        JsonObject cmd = new JsonObject();
+        cmd.addProperty("type", "YT_QUEUE_PLAY");
+        cmd.addProperty("requestId", reqId);
+        cmd.addProperty("tvId", active.getId());
+        cmd.addProperty("smartTubeMode", smartTubeMode);
+        cmd.addProperty("videoId", item.videoId != null ? item.videoId : "");
+        cmd.addProperty("title", item.title != null ? item.title : "");
+        cmd.addProperty("channel", item.channel != null ? item.channel : "");
+        cmd.addProperty("index", item.index);
+        cmd.addProperty("confirmToast", confirmToast);
+
+        pendingQueueCallbacks.put(reqId, callback);
+        scheduleQueueTimeout(reqId, "PLAY");
+
+        executor.execute(() -> {
+            if (sendToPhoneBridge(cmd)) {
+                return;
+            }
+            pendingQueueCallbacks.remove(reqId);
+            JsonObject resp = playQueueDirect(active, smartTubeMode, item, confirmToast);
+            mainHandler.post(() -> callback.onResult(resp));
+        });
+    }
+
+    public void linkSmartTubeCode(String pairingCode, QueueCallback callback) {
+        TvProfile active = store.getActiveOrFirstTv();
+        if (active == null) {
+            JsonObject err = new JsonObject();
+            err.addProperty("ok", false);
+            err.addProperty("error", "No active TV");
+            mainHandler.post(() -> callback.onResult(err));
+            return;
+        }
+        String reqId = UUID.randomUUID().toString();
+        JsonObject cmd = new JsonObject();
+        cmd.addProperty("type", "YT_QUEUE_LINK_ST");
+        cmd.addProperty("requestId", reqId);
+        cmd.addProperty("tvId", active.getId());
+        cmd.addProperty("pairingCode", pairingCode != null ? pairingCode : "");
+
+        pendingQueueCallbacks.put(reqId, callback);
+        scheduleQueueTimeout(reqId, "LINK_ST");
+
+        executor.execute(() -> {
+            if (sendToPhoneBridge(cmd)) {
+                return;
+            }
+            pendingQueueCallbacks.remove(reqId);
+            JsonObject resp = new JsonObject();
+            resp.addProperty("kind", "LINK_ST");
+            try {
+                String screenId = directQueueClient.resolveScreenIdFromPairingCode(pairingCode);
+                wearQueuePrefs().edit().putString("st_screen_" + active.getId(), screenId).apply();
+                resp.addProperty("ok", true);
+            } catch (Exception e) {
+                resp.addProperty("ok", false);
+                resp.addProperty("error", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+            }
+            mainHandler.post(() -> callback.onResult(resp));
+        });
+    }
+
+    public void closeYoutubeQueue() {
+        TvProfile active = store.getActiveOrFirstTv();
+        if (active == null) return;
+        JsonObject cmd = new JsonObject();
+        cmd.addProperty("type", "YT_QUEUE_CLOSE");
+        cmd.addProperty("tvId", active.getId());
+        executor.execute(() -> sendToPhoneBridge(cmd));
+    }
+
+    private void scheduleQueueTimeout(String reqId, String kind) {
+        mainHandler.postDelayed(() -> {
+            QueueCallback cb = pendingQueueCallbacks.remove(reqId);
+            if (cb != null) {
+                JsonObject timeout = new JsonObject();
+                timeout.addProperty("kind", kind);
+                timeout.addProperty("ok", false);
+                timeout.addProperty("error", "Phone timeout");
+                cb.onResult(timeout);
+            }
+        }, 16000L);
+    }
+
+    private SharedPreferences wearQueuePrefs() {
+        return context.getSharedPreferences(PREFS_WEAR_QUEUE, Context.MODE_PRIVATE);
+    }
+
+    private void observeDirectPackages(String tvId, String fgPkg, String mediaPkg) {
+        if (tvId == null || tvId.isEmpty()) return;
+        if (YoutubeQueueClient.isYoutubeOrSmartTubePackage(fgPkg)
+                || YoutubeQueueClient.isYoutubeOrSmartTubePackage(mediaPkg)) {
+            nonYtStrikes.remove(tvId);
+            return;
+        }
+        if ((fgPkg == null || fgPkg.isEmpty()) && (mediaPkg == null || mediaPkg.isEmpty())) {
+            return;
+        }
+        if (fgPkg != null && (fgPkg.contains("omnitv") || fgPkg.contains("casthub")
+                || "com.android.systemui".equals(fgPkg) || "com.google.android.backdrop".equals(fgPkg))
+                && (mediaPkg == null || mediaPkg.isEmpty())) {
+            return;
+        }
+        int strikes = nonYtStrikes.getOrDefault(tvId, 0) + 1;
+        nonYtStrikes.put(tvId, strikes);
+        if (strikes >= 2) {
+            directQueueSessions.remove(tvId);
+            wearQueuePrefs().edit().putBoolean("broken_" + tvId, true).apply();
+        }
+    }
+
+    private boolean directWillLikelyShowToast(String tvId) {
+        SharedPreferences p = wearQueuePrefs();
+        if (p.getBoolean("broken_" + tvId, true)) return true;
+        long last = p.getLong("lounge_ms_" + tvId, 0L);
+        return last <= 0L || (System.currentTimeMillis() - last) >= TOAST_SUPPRESSION_MS;
+    }
+
+    private void recordDirectLoungeConnected(String tvId) {
+        wearQueuePrefs().edit()
+                .putLong("lounge_ms_" + tvId, System.currentTimeMillis())
+                .putBoolean("broken_" + tvId, false)
+                .apply();
+    }
+
+    private JsonObject fetchQueueDirect(
+            TvProfile active,
+            boolean smartTubeMode,
+            String playingTitle,
+            String playingChannel,
+            boolean forceFetch) {
+        JsonObject resp = new JsonObject();
+        resp.addProperty("kind", "GET");
+        resp.addProperty("smartTubeMode", smartTubeMode);
+        String stScreenId = smartTubeMode
+                ? wearQueuePrefs().getString("st_screen_" + active.getId(), "")
+                : "";
+        resp.addProperty("smartTubeLinked", !stScreenId.isEmpty());
+        String cacheKey = active.getId() + (smartTubeMode ? "_st" : "_yt");
+
+        if (!forceFetch) {
+            String raw = wearQueuePrefs().getString("cache_" + cacheKey, null);
+            if (raw != null && !raw.isEmpty()) {
+                try {
+                    JsonObject c = JsonParser.parseString(raw).getAsJsonObject();
+                    Type listType = new TypeToken<List<YoutubeQueueClient.QueueItem>>() {}.getType();
+                    List<YoutubeQueueClient.QueueItem> items = gson.fromJson(c.get("items"), listType);
+                    boolean usable = items != null && !items.isEmpty()
+                            && (playingTitle == null || playingTitle.isEmpty()
+                            || YoutubeQueueClient.matchAndMarkCurrent(items, playingTitle, playingChannel) >= 0);
+                    if (usable) {
+                        resp.addProperty("ok", true);
+                        resp.addProperty("fromCache", true);
+                        resp.addProperty("needsWarning", false);
+                        resp.addProperty("playlistTitle", getStr(c, "playlistTitle"));
+                        resp.addProperty("upNextRecommendations",
+                                c.has("upNextRecommendations") && c.get("upNextRecommendations").getAsBoolean());
+                        resp.add("items", serializeQueueItems(items));
+                        return resp;
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            boolean unlinkedSt = smartTubeMode && stScreenId.isEmpty();
+            boolean hasActiveSession = directQueueSessions.get(active.getId()) != null;
+            if (!unlinkedSt && !hasActiveSession && directWillLikelyShowToast(active.getId())) {
+                resp.addProperty("ok", true);
+                resp.addProperty("needsWarning", true);
+                return resp;
+            }
+        }
+
+        YoutubeQueueClient.LoungeSession existing = directQueueSessions.get(active.getId());
+        try {
+            YoutubeQueueClient.QueueSnapshot snap = null;
+            if (existing != null && (!smartTubeMode || !stScreenId.isEmpty())) {
+                try {
+                    snap = directQueueClient.refreshQueueWithSession(existing, playingTitle, playingChannel);
+                } catch (Exception stale) {
+                    directQueueSessions.remove(active.getId());
+                }
+            }
+            if (snap == null) {
+                if (smartTubeMode) {
+                    if (!stScreenId.isEmpty()) {
+                        snap = directQueueClient.connectAndFetchWithScreenId(stScreenId, playingTitle, playingChannel);
+                        recordDirectLoungeConnected(active.getId());
+                    } else {
+                        snap = directQueueClient.fetchQueueBySearch(playingTitle, playingChannel);
+                    }
+                } else {
+                    snap = directQueueClient.connectAndFetchQueue(active.getHost());
+                    recordDirectLoungeConnected(active.getId());
+                }
+            }
+            YoutubeQueueClient.matchAndMarkCurrent(snap.items, playingTitle, playingChannel);
+            saveDirectQueueCache(cacheKey, snap);
+            if (snap.session != null) {
+                directQueueSessions.put(active.getId(), snap.session);
+            }
+            resp.addProperty("ok", true);
+            resp.addProperty("fromCache", false);
+            resp.addProperty("needsWarning", false);
+            resp.addProperty("playlistTitle", snap.playlistTitle != null ? snap.playlistTitle : "");
+            resp.addProperty("upNextRecommendations", snap.upNextRecommendations);
+            resp.add("items", serializeQueueItems(snap.items));
+        } catch (YoutubeQueueClient.YoutubeNotActiveException e) {
+            resp.addProperty("ok", false);
+            resp.addProperty("notActive", true);
+        } catch (Exception e) {
+            resp.addProperty("ok", false);
+            resp.addProperty("error", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+        }
+        return resp;
+    }
+
+    private JsonObject playQueueDirect(
+            TvProfile active,
+            boolean smartTubeMode,
+            YoutubeQueueClient.QueueItem item,
+            boolean confirmToast) {
+        JsonObject resp = new JsonObject();
+        resp.addProperty("kind", "PLAY");
+        resp.addProperty("videoId", item.videoId != null ? item.videoId : "");
+        resp.addProperty("title", item.title != null ? item.title : "");
+        String stScreenId = smartTubeMode
+                ? wearQueuePrefs().getString("st_screen_" + active.getId(), "")
+                : "";
+        if (smartTubeMode && stScreenId.isEmpty()) {
+            resp.addProperty("ok", false);
+            resp.addProperty("needsSmartTubeLink", true);
+            return resp;
+        }
+        YoutubeQueueClient.LoungeSession session = directQueueSessions.get(active.getId());
+        if (session == null && !confirmToast && directWillLikelyShowToast(active.getId())) {
+            resp.addProperty("ok", false);
+            resp.addProperty("needsWarning", true);
+            return resp;
+        }
+        String cacheKey = active.getId() + (smartTubeMode ? "_st" : "_yt");
+        String cachedListId = wearQueuePrefs().getString("listId_" + cacheKey, "");
+        try {
+            if (session == null) {
+                session = smartTubeMode && !stScreenId.isEmpty()
+                        ? directQueueClient.openLoungeSessionForScreenId(stScreenId)
+                        : directQueueClient.openLoungeSession(active.getHost());
+                directQueueClient.queryNowPlayingViaLongPoll(session);
+                if (session.listId.isEmpty() && !cachedListId.isEmpty()) session.listId = cachedListId;
+                recordDirectLoungeConnected(active.getId());
+            }
+            try {
+                directQueueClient.playQueueVideo(session, item);
+            } catch (Exception stale) {
+                session = smartTubeMode && !stScreenId.isEmpty()
+                        ? directQueueClient.openLoungeSessionForScreenId(stScreenId)
+                        : directQueueClient.openLoungeSession(active.getHost());
+                directQueueClient.queryNowPlayingViaLongPoll(session);
+                if (session.listId.isEmpty() && !cachedListId.isEmpty()) session.listId = cachedListId;
+                recordDirectLoungeConnected(active.getId());
+                directQueueClient.playQueueVideo(session, item);
+            }
+            directQueueSessions.put(active.getId(), session);
+            resp.addProperty("ok", true);
+        } catch (Exception e) {
+            resp.addProperty("ok", false);
+            resp.addProperty("error", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+        }
+        return resp;
+    }
+
+    private void saveDirectQueueCache(String cacheKey, YoutubeQueueClient.QueueSnapshot snap) {
+        JsonObject c = new JsonObject();
+        c.addProperty("playlistTitle", snap.playlistTitle != null ? snap.playlistTitle : "");
+        c.addProperty("upNextRecommendations", snap.upNextRecommendations);
+        c.add("items", serializeQueueItems(snap.items));
+        SharedPreferences.Editor ed = wearQueuePrefs().edit().putString("cache_" + cacheKey, c.toString());
+        if (snap.session != null && snap.session.listId != null && !snap.session.listId.isEmpty()) {
+            ed.putString("listId_" + cacheKey, snap.session.listId);
+        }
+        ed.apply();
+    }
+
+    private static JsonArray serializeQueueItems(List<YoutubeQueueClient.QueueItem> items) {
+        JsonArray arr = new JsonArray();
+        if (items == null) return arr;
+        for (YoutubeQueueClient.QueueItem q : items) {
+            JsonObject o = new JsonObject();
+            o.addProperty("videoId", q.videoId != null ? q.videoId : "");
+            o.addProperty("title", q.title != null ? q.title : "");
+            o.addProperty("channel", q.channel != null ? q.channel : "");
+            o.addProperty("duration", q.duration != null ? q.duration : "");
+            o.addProperty("index", q.index);
+            o.addProperty("current", q.current);
+            arr.add(o);
+        }
+        return arr;
+    }
+
+    public static List<YoutubeQueueClient.QueueItem> parseQueueItems(JsonObject obj) {
+        List<YoutubeQueueClient.QueueItem> out = new ArrayList<>();
+        if (obj == null || !obj.has("items") || !obj.get("items").isJsonArray()) return out;
+        for (JsonElement el : obj.getAsJsonArray("items")) {
+            if (!el.isJsonObject()) continue;
+            JsonObject o = el.getAsJsonObject();
+            YoutubeQueueClient.QueueItem item = new YoutubeQueueClient.QueueItem();
+            item.videoId = getStr(o, "videoId");
+            item.title = getStr(o, "title");
+            item.channel = getStr(o, "channel");
+            item.duration = getStr(o, "duration");
+            item.index = o.has("index") ? o.get("index").getAsInt() : out.size();
+            item.current = o.has("current") && o.get("current").getAsBoolean();
+            out.add(item);
+        }
+        return out;
     }
 
     private static String getStr(JsonObject obj, String key) {

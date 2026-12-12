@@ -42,6 +42,8 @@ public class WatchWearListenerService extends WearableListenerService {
             app.getBridgeClient().applySyncPayloadJson(json);
         } else if (WatchBridgeClient.MSG_PATH_STATE.equals(path)) {
             app.getBridgeClient().applyLiveStateJson(json);
+        } else if (WatchBridgeClient.MSG_PATH_YT_QUEUE.equals(path)) {
+            app.getBridgeClient().applyYoutubeQueueResponseJson(json);
         }
     }
 }

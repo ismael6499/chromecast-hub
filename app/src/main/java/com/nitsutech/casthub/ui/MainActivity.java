@@ -1,7 +1,11 @@
 package com.nitsutech.casthub.ui;
 
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -9,17 +13,27 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.HapticFeedbackConstants;
+import android.view.KeyEvent;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.ColorRes;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
@@ -58,6 +72,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
     private final ExecutorService commandExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService companionExecutor = Executors.newFixedThreadPool(3);
     private final ExecutorService companionStatusExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService omniStatusExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService pointerMoveExecutor = Executors.newSingleThreadExecutor();
     private final Object pointerMoveLock = new Object();
     private float pendingPointerDx;
@@ -78,6 +93,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
     private boolean userDraggingVolume;
     private boolean userDraggingMedia;
     private int companionConsecutiveFailures;
+    private int omniConsecutiveFailures;
     private long lastCompanionSuccessMs;
     private volatile boolean companionStatusInFlight;
     private volatile boolean omniStateInFlight;
@@ -94,6 +110,15 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
     private int lastKnownVolLevel = -1;
     private int lastKnownVolMax;
     private boolean lastKnownVolMuted;
+    private final RemoteVoiceStreamer voiceStreamer = new RemoteVoiceStreamer();
+    private boolean voiceStreamingActive;
+    private final ActivityResultLauncher<String> micPermissionLauncher = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(),
+            granted -> {
+                if (!granted) {
+                    Toast.makeText(this, R.string.voice_mic_permission_required, Toast.LENGTH_SHORT).show();
+                }
+            });
 
     private final Runnable companionStatusPoller = new Runnable() {
         @Override
@@ -162,16 +187,19 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
         companionActivityActive = false;
         mainHandler.removeCallbacks(companionStatusPoller);
         mainHandler.removeCallbacks(previewPoller);
+        stopVoiceStreamingUi();
         super.onStop();
         app.getDiscoveryManager().stopDiscovery();
     }
 
     @Override
     protected void onDestroy() {
+        stopVoiceStreamingUi();
         app.getSessionPool().setListener(null);
         commandExecutor.shutdown();
         companionExecutor.shutdownNow();
         companionStatusExecutor.shutdownNow();
+        omniStatusExecutor.shutdownNow();
         pointerMoveExecutor.shutdownNow();
         super.onDestroy();
     }
@@ -397,6 +425,11 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
         bindShortButton(binding.btnBack, RemoteMessages.KEYCODE_BACK);
         bindShortButton(binding.btnHome, RemoteMessages.KEYCODE_HOME);
         bindShortButton(binding.btnSearch, RemoteMessages.KEYCODE_SEARCH);
+        bindMicButton();
+        binding.btnGridKeyboard.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            openImeInputDialog();
+        });
         bindShortButton(binding.btnPower, RemoteMessages.KEYCODE_POWER);
         bindShortButton(binding.btnRewind, RemoteMessages.KEYCODE_MEDIA_REWIND);
         bindShortButton(binding.btnPlayPause, RemoteMessages.KEYCODE_MEDIA_PLAY_PAUSE);
@@ -410,6 +443,84 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
             dispatchKey(RemoteMessages.KEYCODE_VOLUME_MUTE, RemoteMessages.DIRECTION_SHORT);
         });
         binding.btnVolUp.setOnTouchListener(new DpadHoldListener(RemoteMessages.KEYCODE_VOLUME_UP, dispatcher));
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private void bindMicButton() {
+        final long holdThresholdMs = 400L;
+        final long[] downTimeMs = { 0L };
+        final boolean[] startedOnDown = { false };
+
+        binding.btnMic.setOnTouchListener((v, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    v.setPressed(true);
+                    v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                    downTimeMs[0] = SystemClock.elapsedRealtime();
+                    if (!voiceStreamingActive) {
+                        startedOnDown[0] = true;
+                        startVoiceStreamingUi();
+                    } else {
+                        startedOnDown[0] = false;
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    v.setPressed(false);
+                    long heldMs = SystemClock.elapsedRealtime() - downTimeMs[0];
+                    if (!startedOnDown[0] || (heldMs >= holdThresholdMs && voiceStreamingActive)) {
+                        stopVoiceStreamingUi();
+                    }
+                    startedOnDown[0] = false;
+                    return true;
+                default:
+                    return false;
+            }
+        });
+    }
+
+    private void startVoiceStreamingUi() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, R.string.voice_mic_permission_required, Toast.LENGTH_SHORT).show();
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO);
+            return;
+        }
+        TvProfile active = app.getProfileStore().getTvById(activeTvId);
+        if (active == null) {
+            openTvsManager();
+            return;
+        }
+        binding.btnMic.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        setMicButtonActive(true);
+        RemoteSession session = app.getSessionPool().getOrCreateSession(active);
+        voiceStreamer.start(session, new RemoteVoiceStreamer.Listener() {
+            @Override
+            public void onVoiceStopped() {
+                setMicButtonActive(false);
+            }
+
+            @Override
+            public void onVoiceError(int errorResId) {
+                setMicButtonActive(false);
+                Toast.makeText(MainActivity.this, errorResId, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void setMicButtonActive(boolean active) {
+        voiceStreamingActive = active;
+        if (binding == null) {
+            return;
+        }
+        int tintColor = ContextCompat.getColor(this,
+                active ? R.color.ch_status_offline : R.color.ch_text_primary);
+        binding.btnMic.setIconTint(ColorStateList.valueOf(tintColor));
+    }
+
+    private void stopVoiceStreamingUi() {
+        voiceStreamer.stop();
+        setMicButtonActive(false);
     }
 
     private void applyInitialPadMode() {
@@ -526,15 +637,28 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
         binding.rowButtons2.removeAllViews();
         int btnHeight = dpToPx(58);
         int btnGap = dpToPx(8);
-        List<String> order = cfg.buttonOrder;
-        for (int i = 0; i < order.size() && i < 8; i++) {
-            View btn = resolveRemoteButton(order.get(i));
-            if (btn == null) continue;
-            LinearLayout row = (i < 4) ? binding.rowButtons1 : binding.rowButtons2;
+        List<View> visible = new java.util.ArrayList<>();
+        for (String key : cfg.buttonOrder) {
+            if (cfg.hiddenButtons != null && cfg.hiddenButtons.contains(key)) {
+                continue;
+            }
+            View btn = resolveRemoteButton(key);
+            if (btn != null) {
+                visible.add(btn);
+            }
+        }
+        int row1Count = visible.size() <= 8 ? 4 : (visible.size() + 1) / 2;
+        for (int i = 0; i < visible.size(); i++) {
+            View btn = visible.get(i);
+            boolean inRow1 = i < row1Count;
+            LinearLayout row = inRow1 ? binding.rowButtons1 : binding.rowButtons2;
+            int colIdx = inRow1 ? i : (i - row1Count);
+            int rowSize = inRow1 ? Math.min(row1Count, visible.size()) : (visible.size() - row1Count);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, btnHeight, 1f);
-            lp.setMarginEnd((i % 4 < 3) ? btnGap : 0);
+            lp.setMarginEnd((colIdx < rowSize - 1) ? btnGap : 0);
             row.addView(btn, lp);
         }
+        binding.rowButtons2.setVisibility(visible.size() > row1Count ? View.VISIBLE : View.GONE);
     }
 
     private View resolveRemoteButton(String key) {
@@ -542,6 +666,8 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
             case PadSizePrefs.BTN_BACK: return binding.btnBack;
             case PadSizePrefs.BTN_HOME: return binding.btnHome;
             case PadSizePrefs.BTN_SEARCH: return binding.btnSearch;
+            case PadSizePrefs.BTN_MIC: return binding.btnMic;
+            case PadSizePrefs.BTN_KEYBOARD: return binding.btnGridKeyboard;
             case PadSizePrefs.BTN_POWER: return binding.btnPower;
             case PadSizePrefs.BTN_REWIND: return binding.btnRewind;
             case PadSizePrefs.BTN_PLAY_PAUSE: return binding.btnPlayPause;
@@ -701,9 +827,6 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
         latestMediaChannel = "";
         latestForegroundPackage = "";
         latestMediaPackage = "";
-        if (activeTvId != null) {
-            com.nitsutech.casthub.companion.YoutubeQueueCache.markYoutubeSessionBroken(this, activeTvId);
-        }
         binding.cardCompanionHub.setVisibility(View.GONE);
         binding.btnYoutubeQueue.setVisibility(View.GONE);
         binding.btnModeMouse.setEnabled(false);
@@ -735,8 +858,8 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
         latestMediaChannel = media != null && media.subtitle != null ? media.subtitle : "";
         latestForegroundPackage = st.foregroundPackage != null ? st.foregroundPackage : "";
         latestMediaPackage = media != null && media.packageName != null ? media.packageName : "";
-        com.nitsutech.casthub.companion.YoutubeQueueCache.onForegroundPackageObserved(
-                this, tv.getId(), st.foregroundPackage);
+        com.nitsutech.casthub.companion.YoutubeQueueCache.onCompanionPackagesObserved(
+                this, tv.getId(), latestForegroundPackage, latestMediaPackage);
         boolean queueAppActive = isYoutubeOrSmartTubePackage(st.foregroundPackage)
                 || (media != null && isYoutubeOrSmartTubePackage(media.packageName));
         binding.btnYoutubeQueue.setVisibility(queueAppActive ? View.VISIBLE : View.GONE);
@@ -802,12 +925,11 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
     }
 
     private static boolean isYoutubeOrSmartTubePackage(String pkg) {
-        return "com.google.android.youtube.tv".equals(pkg) || isSmartTubePackage(pkg);
+        return com.nitsutech.casthub.companion.YoutubeQueueClient.isYoutubeOrSmartTubePackage(pkg);
     }
 
     private static boolean isSmartTubePackage(String pkg) {
-        if (pkg == null || pkg.isEmpty()) return false;
-        return pkg.contains("smarttube") || pkg.contains("teamsmart.videomanager");
+        return com.nitsutech.casthub.companion.YoutubeQueueClient.isSmartTubePackage(pkg);
     }
 
     private void confirmAndOpenYoutubeQueue() {
@@ -824,8 +946,10 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
 
         boolean unlinkedSmartTube = smartTubeMode
                 && com.nitsutech.casthub.companion.YoutubeQueueCache.getSmartTubeScreenId(this, active.getId()).isEmpty();
+        boolean hasActiveSession = com.nitsutech.casthub.companion.YoutubeQueueCache.hasActiveSession(active.getId());
         boolean needsWarning = !cacheUsable
                 && !unlinkedSmartTube
+                && !hasActiveSession
                 && com.nitsutech.casthub.companion.YoutubeQueueCache.willLikelyShowToast(this, active.getId());
 
         if (!needsWarning) {
@@ -872,7 +996,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
         String host = active.getEffectiveOmniTvHost();
         int port = active.getOmnitvPort();
         String token = active.getOmnitvToken();
-        companionStatusExecutor.execute(() -> {
+        omniStatusExecutor.execute(() -> {
             try {
                 OmniTvClient.OmniState st = app.getOmniTvClient().fetchState(host, port, token);
                 mainHandler.post(() -> {
@@ -881,6 +1005,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
                     if (!companionActivityActive) return;
                     TvProfile current = app.getProfileStore().getTvById(activeTvId);
                     if (current == null || !targetId.equals(current.getId())) return;
+                    omniConsecutiveFailures = 0;
                     latestActiveOmniState = st;
                     boolean supported = st != null && st.supportsRemoteFinder();
                     if (current.isRemoteFinderSupported() != supported) {
@@ -895,6 +1020,16 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
                 mainHandler.post(() -> {
                     omniStateInFlight = false;
                     lastOmniPollMs = SystemClock.elapsedRealtime();
+                    TvProfile current = app.getProfileStore().getTvById(activeTvId);
+                    if (current != null && targetId.equals(current.getId())) {
+                        omniConsecutiveFailures++;
+                        if (omniConsecutiveFailures >= 3) {
+                            latestActiveOmniState = null;
+                            WearDataSyncManager.markOmniUnreachable(targetId);
+                            WearDataSyncManager.pushLiveStateToWatch(
+                                    this, current, app.getSessionPool().getState(current.getId()), null, null);
+                        }
+                    }
                 });
             }
         });
@@ -1050,6 +1185,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
         companionStatusInFlight = false;
         omniStateInFlight = false;
         lastOmniPollMs = 0L;
+        omniConsecutiveFailures = 0;
         latestActiveOmniState = null;
         app.getProfileStore().setLastActiveTvId(tvId);
         app.getSessionPool().connectActiveTv(target);
@@ -1154,18 +1290,180 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
             openTvsManager();
             return;
         }
+        RemoteSession session = app.getSessionPool().getOrCreateSession(active);
+        if (!session.isConnected()) {
+            commandExecutor.execute(() -> session.ensureConnected(2500L));
+        }
+
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_ime_input, null);
-        TextInputLayout til = view.findViewById(R.id.tilImeText);
-        TextInputEditText et = view.findViewById(R.id.etImeText);
+        ImageButton btnClose = view.findViewById(R.id.btnCloseIme);
+        EditText et = view.findViewById(R.id.etImeText);
+        String currentImeText = session.getImeFieldValue();
+        et.setText(currentImeText);
+        et.setSelection(et.length());
+        String currentApp = session.getLiveStatus().getCurrentAppPackage();
+        boolean youtubeTextField = isYoutubeOrSmartTubePackage(currentApp)
+                || isYoutubeOrSmartTubePackage(latestForegroundPackage);
+        int defaultEditorAction = youtubeTextField
+                ? EditorInfo.IME_ACTION_SEARCH : EditorInfo.IME_ACTION_DONE;
+        et.setImeOptions(defaultEditorAction);
 
-        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.ime_dialog_title)
-                .setView(view)
-                .setNegativeButton(R.string.pairing_cancel, null)
-                .setNeutralButton(R.string.ime_send, null)
-                .setPositiveButton(R.string.ime_send_enter, null)
-                .create();
+        Dialog dialog = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        dialog.setContentView(view);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            window.setSoftInputMode(
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                            | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        }
 
+        final String[] lastSentText = { currentImeText };
+        final java.util.concurrent.atomic.AtomicReference<String> pendingSetText =
+                new java.util.concurrent.atomic.AtomicReference<>(null);
+        final java.util.concurrent.atomic.AtomicBoolean setTextInFlight =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+
+        et.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                String text = s != null ? s.toString() : "";
+                String prev = lastSentText[0];
+                if (text.equals(prev)) {
+                    return;
+                }
+                String currentApp = session.getLiveStatus().getCurrentAppPackage();
+                boolean youtubeTextField = isYoutubeOrSmartTubePackage(currentApp)
+                        || isYoutubeOrSmartTubePackage(latestForegroundPackage);
+                System.out.println("CastHubIME route app=" + currentApp
+                        + " companion=" + companionReachable
+                        + " youtubeField=" + youtubeTextField);
+                if (companionReachable && !youtubeTextField) {
+                    lastSentText[0] = text;
+                    pendingSetText.set(text);
+                    if (setTextInFlight.compareAndSet(false, true)) {
+                        commandExecutor.execute(() -> {
+                            try {
+                                String next;
+                                while ((next = pendingSetText.getAndSet(null)) != null) {
+                                    try {
+                                        app.getCompanionClient().injectText(active.getHost(), next);
+                                    } catch (Exception ignored) {
+                                    }
+                                }
+                            } finally {
+                                setTextInFlight.set(false);
+                                if (pendingSetText.get() != null) {
+                                    String retry = pendingSetText.getAndSet(null);
+                                    if (retry != null) {
+                                        try {
+                                            app.getCompanionClient().injectText(active.getHost(), retry);
+                                        } catch (Exception ignored) {
+                                        }
+                                    }
+                                }
+                            }
+                        });
+                    }
+                    return;
+                }
+
+                int prevLen = prev.length();
+                int minLen = Math.min(prevLen, text.length());
+                int prefix = 0;
+                while (prefix < minLen && prev.charAt(prefix) == text.charAt(prefix)) {
+                    prefix++;
+                }
+                int deleteCount = prevLen - prefix;
+                String inserted = text.substring(prefix);
+                lastSentText[0] = text;
+
+                commandExecutor.execute(() -> {
+                    if (!session.hasActiveImeField()) {
+                        if (deleteCount > 0) {
+                            session.replaceImeText(deleteCount, "");
+                        }
+                        if (!inserted.isEmpty()) {
+                            session.sendText(inserted);
+                        }
+                        return;
+                    }
+                    int counterBefore = session.getImeFieldCounter();
+                    for (int i = 0; i < deleteCount; i++) {
+                        session.sendShortKey(RemoteMessages.KEYCODE_DEL);
+                        try {
+                            Thread.sleep(20L);
+                        } catch (InterruptedException ignored) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                    if (deleteCount > 0 && session.hasActiveImeField()) {
+                        session.waitForImeCounterChange(counterBefore, 200L);
+                    }
+                    if (!inserted.isEmpty()) {
+                        int cBefore = session.getImeFieldCounter();
+                        session.sendText(inserted);
+                        if (session.hasActiveImeField()) {
+                            session.waitForImeCounterChange(cBefore, 120L);
+                        }
+                    }
+                });
+            }
+        });
+
+        Runnable deleteOneRemoteCharacter = () -> commandExecutor.execute(() -> {
+            if (session.hasActiveImeField()) {
+                session.sendShortKey(RemoteMessages.KEYCODE_DEL);
+            } else {
+                session.replaceImeText(1, "");
+            }
+        });
+        ((RemoteImeEditText) et).setEmptyBackspaceListener(deleteOneRemoteCharacter);
+        et.setOnKeyListener((v, keyCode, event) -> {
+            if (keyCode != KeyEvent.KEYCODE_DEL || et.length() != 0) {
+                return false;
+            }
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                deleteOneRemoteCharacter.run();
+            }
+            return true;
+        });
+
+        et.setOnEditorActionListener((v, actionId, event) -> {
+            boolean enterPressed = event != null
+                    && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                    && event.getAction() == KeyEvent.ACTION_DOWN;
+            if (enterPressed
+                    || actionId == EditorInfo.IME_ACTION_DONE
+                    || actionId == EditorInfo.IME_ACTION_SEARCH
+                    || actionId == EditorInfo.IME_ACTION_GO
+                    || actionId == EditorInfo.IME_ACTION_SEND) {
+                int editorAction = actionId != EditorInfo.IME_ACTION_UNSPECIFIED
+                        ? actionId : defaultEditorAction;
+                System.out.println("CastHubIME send editor action=" + editorAction
+                        + " youtubeField=" + youtubeTextField + " event=" + (event != null));
+                commandExecutor.execute(() -> {
+                    if (editorAction == EditorInfo.IME_ACTION_SEARCH) {
+                        session.sendShortKey(RemoteMessages.KEYCODE_ENTER);
+                    } else {
+                        session.sendImeAction(editorAction);
+                    }
+                });
+                dialog.dismiss();
+                return true;
+            }
+            return false;
+        });
+
+        btnClose.setOnClickListener(v -> dialog.dismiss());
         dialog.setOnShowListener(d -> {
             et.requestFocus();
             et.post(() -> {
@@ -1173,47 +1471,6 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
                 if (imm != null) {
                     imm.showSoftInput(et, InputMethodManager.SHOW_IMPLICIT);
                 }
-            });
-
-            View.OnClickListener sendHandler = btn -> {
-                boolean pressEnter = btn == dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-                String text = et.getText() != null ? et.getText().toString() : "";
-                if (text.isEmpty()) {
-                    til.setError(getString(R.string.ime_empty_error));
-                    return;
-                }
-                RemoteSession session = app.getSessionPool().getOrCreateSession(active);
-                if (companionReachable) {
-                    companionExecutor.execute(() -> {
-                        try {
-                            app.getCompanionClient().injectText(active.getHost(), text);
-                        } catch (Exception ignored) {
-                        }
-                    });
-                }
-                if (session.isConnected()) {
-                    commandExecutor.execute(() -> {
-                        session.sendText(text);
-                        if (pressEnter) {
-                            session.sendShortKey(RemoteMessages.KEYCODE_DPAD_CENTER);
-                        }
-                    });
-                } else if (!companionReachable) {
-                    Toast.makeText(this, R.string.msg_not_connected, Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                Toast.makeText(this, R.string.ime_sent_feedback, Toast.LENGTH_SHORT).show();
-                dialog.dismiss();
-            };
-
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(sendHandler);
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(sendHandler);
-            et.setOnEditorActionListener((v, actionId, event) -> {
-                if (actionId == EditorInfo.IME_ACTION_SEND) {
-                    sendHandler.onClick(dialog.getButton(AlertDialog.BUTTON_POSITIVE));
-                    return true;
-                }
-                return false;
             });
         });
 

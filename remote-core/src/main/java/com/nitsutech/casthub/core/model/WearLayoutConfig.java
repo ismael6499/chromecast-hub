@@ -58,7 +58,11 @@ public class WearLayoutConfig {
     public static final String OMNI_TV_SLIDER = "OMNI_TV_SLIDER";
     public static final String OMNI_QUICK_MENU = "OMNI_QUICK_MENU";
 
-    public static final int CURRENT_SCHEMA_VERSION = 5;
+    public static final int MIN_TOUCHPAD_WIDTH_PERCENT = 50;
+    public static final int MAX_TOUCHPAD_WIDTH_PERCENT = 100;
+    public static final int DEFAULT_TOUCHPAD_WIDTH_PERCENT = 72;
+
+    public static final int CURRENT_SCHEMA_VERSION = 6;
 
     public static class ToggleItem {
         public String id;
@@ -75,6 +79,7 @@ public class WearLayoutConfig {
 
     private int schemaVersion = CURRENT_SCHEMA_VERSION;
     private String primaryPadMode = PAD_DPAD;
+    private int touchpadWidthPercent = DEFAULT_TOUCHPAD_WIDTH_PERCENT;
     private boolean rotaryVolumeEnabled = true;
     private List<ToggleItem> pages = defaultPages();
     private List<ToggleItem> remoteButtons = defaultButtons();
@@ -166,6 +171,19 @@ public class WearLayoutConfig {
         this.primaryPadMode = PAD_TOUCHPAD.equals(primaryPadMode) ? PAD_TOUCHPAD : PAD_DPAD;
     }
 
+    public int getTouchpadWidthPercent() {
+        if (touchpadWidthPercent <= 0) {
+            return DEFAULT_TOUCHPAD_WIDTH_PERCENT;
+        }
+        return Math.max(MIN_TOUCHPAD_WIDTH_PERCENT, Math.min(MAX_TOUCHPAD_WIDTH_PERCENT, touchpadWidthPercent));
+    }
+
+    public void setTouchpadWidthPercent(int touchpadWidthPercent) {
+        this.touchpadWidthPercent = Math.max(
+                MIN_TOUCHPAD_WIDTH_PERCENT,
+                Math.min(MAX_TOUCHPAD_WIDTH_PERCENT, touchpadWidthPercent));
+    }
+
     public boolean isRotaryVolumeEnabled() {
         return rotaryVolumeEnabled;
     }
@@ -223,8 +241,15 @@ public class WearLayoutConfig {
             if (isLegacyDefaultButtons(remoteButtons)) {
                 remoteButtons = defaultButtons();
             }
+            if (touchpadWidthPercent <= 0) {
+                touchpadWidthPercent = DEFAULT_TOUCHPAD_WIDTH_PERCENT;
+            }
             changed = true;
             schemaVersion = CURRENT_SCHEMA_VERSION;
+        }
+        if (touchpadWidthPercent <= 0) {
+            touchpadWidthPercent = DEFAULT_TOUCHPAD_WIDTH_PERCENT;
+            changed = true;
         }
         if (pages == null || pages.isEmpty()) {
             pages = defaultPages();

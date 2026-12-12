@@ -8,6 +8,7 @@ import com.nitsutech.casthub.core.proto.ProtoReader;
 import com.nitsutech.casthub.core.proto.ProtoWriter;
 import com.nitsutech.casthub.core.proto.RemoteMessages;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -36,10 +37,20 @@ public final class RemoteSession {
         void onLiveStatusChanged(String tvId, TvLiveStatus status);
     }
 
+    public interface VoiceListener {
+        void onVoiceSessionStarted(int sessionId, String packageName);
+        void onVoiceSessionEnded(int sessionId);
+    }
+
+    public interface ImeListener {
+        void onImeTextChanged(String text);
+    }
+
     private static final int CONNECT_TIMEOUT_MS = 5000;
     private static final int SOCKET_READ_TIMEOUT_MS = 20000;
     private static final int OFFLINE_THRESHOLD = 3;
     private static final int MAX_PENDING_MESSAGES = 16;
+    private static final int VOICE_PAYLOAD_MIN_BYTES = 20 * 1024;
 
     private final TvCertificateManager certManager;
     private final Listener listener;
@@ -49,6 +60,12 @@ public final class RemoteSession {
     private final AtomicReference<TvLiveStatus> statusRef = new AtomicReference<>(TvLiveStatus.empty());
     private final AtomicBoolean intentionalClose = new AtomicBoolean(false);
     private final AtomicInteger consecutiveFailures = new AtomicInteger(0);
+    private final AtomicReference<VoiceListener> voiceListenerRef = new AtomicReference<>();
+    private final AtomicReference<ImeListener> imeListenerRef = new AtomicReference<>();
+    private final AtomicInteger activeVoiceSessionId = new AtomicInteger(-1);
+    private final AtomicBoolean voiceCancelPending = new AtomicBoolean(false);
+    private final Object voicePayloadLock = new Object();
+    private final ByteArrayOutputStream voicePayloadBuffer = new ByteArrayOutputStream(VOICE_PAYLOAD_MIN_BYTES);
     private final ConcurrentLinkedQueue<RemoteMessages.RemoteMessage> pendingQueue =
             new ConcurrentLinkedQueue<>();
 
@@ -59,8 +76,10 @@ public final class RemoteSession {
     private volatile int activeFeatures;
     private volatile int imeCounter;
     private volatile int imeFieldCounter;
+    private volatile String imeFieldValue = "";
     private volatile boolean hasImeCounter;
     private volatile boolean hasImeFieldCounter;
+    private final Object imeSyncLock = new Object();
 
     public RemoteSession(TvProfile profile, TvCertificateManager certManager, Listener listener) {
         this.profileRef = new AtomicReference<>(profile);
@@ -160,8 +179,67 @@ public final class RemoteSession {
         if (text == null || text.isEmpty()) {
             return false;
         }
+        return sendImeText(text);
+    }
+
+    public boolean sendImeText(String text) {
+        String safe = text != null ? text : "";
+        System.out.println("CastHubIME send text='" + safe + "' imeCounter=" + imeCounter
+                + " fieldCounter=" + imeFieldCounter + " connected=" + isConnected());
         return sendOrQueueMessage(
-                RemoteMessages.RemoteMessage.imeBatchEditText(imeCounter, imeFieldCounter, text));
+                RemoteMessages.RemoteMessage.imeBatchEditText(imeCounter, imeFieldCounter, safe));
+    }
+
+    public boolean replaceImeText(int deleteCount, String text) {
+        String safe = text != null ? text : "";
+        int endIdx = Math.max(0, deleteCount);
+        System.out.println("CastHubIME send blind edit deleteCount=" + endIdx
+                + " text='" + safe + "' imeCounter=" + imeCounter
+                + " fieldCounter=" + imeFieldCounter + " connected=" + isConnected());
+        return sendOrQueueMessage(
+                RemoteMessages.RemoteMessage.imeBatchEditReplace(
+                        imeCounter, imeFieldCounter, 0, endIdx, safe));
+    }
+
+    public boolean sendImeAction(int action) {
+        System.out.println("CastHubIME send editor action=" + action + " imeCounter=" + imeCounter
+                + " fieldCounter=" + imeFieldCounter + " connected=" + isConnected());
+        return sendOrQueueMessage(
+                RemoteMessages.RemoteMessage.imeBatchEditAction(imeCounter, imeFieldCounter, action));
+    }
+
+    public String getImeFieldValue() {
+        return imeFieldValue;
+    }
+
+    public int getImeFieldCounter() {
+        return imeFieldCounter;
+    }
+
+    public boolean hasActiveImeField() {
+        return hasImeFieldCounter && imeFieldCounter != 0;
+    }
+
+    public void waitForImeCounterChange(int previousFieldCounter, long timeoutMs) {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        synchronized (imeSyncLock) {
+            while (imeFieldCounter == previousFieldCounter && isConnected()) {
+                long remaining = deadline - System.currentTimeMillis();
+                if (remaining <= 0) {
+                    break;
+                }
+                try {
+                    imeSyncLock.wait(remaining);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+    }
+
+    public void setImeListener(ImeListener listener) {
+        imeListenerRef.set(listener);
     }
 
     public boolean launchApp(String appLink) {
@@ -169,6 +247,90 @@ public final class RemoteSession {
             return false;
         }
         return sendOrQueueMessage(RemoteMessages.RemoteMessage.launchAppLink(appLink));
+    }
+
+    public boolean isVoiceSupported() {
+        return (activeFeatures & RemoteMessages.FEATURE_VOICE) != 0;
+    }
+
+    /**
+     * Triggers TV voice input (KEYCODE_SEARCH) and delivers RemoteVoiceBegin / RemoteVoiceEnd events.
+     */
+    public boolean startVoiceInput(VoiceListener voiceListener) {
+        synchronized (voicePayloadLock) {
+            voiceCancelPending.set(false);
+            voiceListenerRef.set(voiceListener);
+            activeVoiceSessionId.set(-1);
+            voicePayloadBuffer.reset();
+        }
+        return sendShortKey(RemoteMessages.KEYCODE_SEARCH);
+    }
+
+    public void cancelVoiceInput() {
+        int sessionId;
+        synchronized (voicePayloadLock) {
+            sessionId = activeVoiceSessionId.get();
+            if (sessionId < 0) {
+                voiceListenerRef.set(null);
+                voiceCancelPending.set(true);
+                voicePayloadBuffer.reset();
+                return;
+            }
+        }
+        endVoiceSession(sessionId);
+    }
+
+    public boolean sendVoicePayload(int sessionId, byte[] samples) {
+        if (samples == null || samples.length == 0 || !isConnected()) {
+            return false;
+        }
+        synchronized (voicePayloadLock) {
+            if (activeVoiceSessionId.get() != sessionId) {
+                return false;
+            }
+            voicePayloadBuffer.write(samples, 0, samples.length);
+            byte[] pending = voicePayloadBuffer.toByteArray();
+            voicePayloadBuffer.reset();
+            int offset = 0;
+            while (pending.length - offset >= VOICE_PAYLOAD_MIN_BYTES) {
+                byte[] chunk = new byte[VOICE_PAYLOAD_MIN_BYTES];
+                System.arraycopy(pending, offset, chunk, 0, chunk.length);
+                if (!writeMessageInternal(RemoteMessages.RemoteMessage.voicePayload(sessionId, chunk))) {
+                    voicePayloadBuffer.write(pending, offset, pending.length - offset);
+                    return false;
+                }
+                offset += chunk.length;
+            }
+            if (offset < pending.length) {
+                voicePayloadBuffer.write(pending, offset, pending.length - offset);
+            }
+            return true;
+        }
+    }
+
+    public void endVoiceSession(int sessionId) {
+        synchronized (voicePayloadLock) {
+            int current = activeVoiceSessionId.get();
+            if (current == sessionId) {
+                byte[] pending = voicePayloadBuffer.toByteArray();
+                voicePayloadBuffer.reset();
+                if (pending.length > 0 && isConnected()) {
+                    byte[] finalChunk = new byte[VOICE_PAYLOAD_MIN_BYTES];
+                    System.arraycopy(pending, 0, finalChunk, 0, Math.min(pending.length, finalChunk.length));
+                    writeMessageInternal(RemoteMessages.RemoteMessage.voicePayload(sessionId, finalChunk));
+                }
+                activeVoiceSessionId.compareAndSet(sessionId, -1);
+                voiceCancelPending.set(false);
+                if (isConnected()) {
+                    writeMessageInternal(RemoteMessages.RemoteMessage.voiceEnd(sessionId));
+                }
+            }
+        }
+        voiceListenerRef.set(null);
+    }
+
+    public void cancelVoiceListener(VoiceListener voiceListener) {
+        voiceListenerRef.compareAndSet(voiceListener, null);
     }
 
     /**
@@ -343,10 +505,21 @@ public final class RemoteSession {
             }
         }
         if (msg.imeKeyInject != null) {
+            System.out.println("CastHubIME recv keyInject appCounter=" + msg.imeKeyInject.appCounter
+                    + " fieldCounter=" + msg.imeKeyInject.fieldCounter
+                    + " value='" + msg.imeKeyInject.fieldValue + "' pkg=" + msg.imeKeyInject.appPackage);
             imeCounter = msg.imeKeyInject.appCounter;
             imeFieldCounter = msg.imeKeyInject.fieldCounter;
+            imeFieldValue = msg.imeKeyInject.fieldValue != null ? msg.imeKeyInject.fieldValue : "";
             hasImeCounter = imeCounter != 0;
             hasImeFieldCounter = imeFieldCounter != 0;
+            synchronized (imeSyncLock) {
+                imeSyncLock.notifyAll();
+            }
+            ImeListener il = imeListenerRef.get();
+            if (il != null) {
+                il.onImeTextChanged(imeFieldValue);
+            }
             TvLiveStatus updated = statusRef.get().withCurrentAppPackage(msg.imeKeyInject.appPackage);
             statusRef.set(updated);
             if (listener != null) {
@@ -354,10 +527,16 @@ public final class RemoteSession {
             }
         }
         if (msg.hasImeShowRequest) {
+            System.out.println("CastHubIME recv showRequest fieldCounter=" + msg.showRequestFieldCounter);
             imeFieldCounter = msg.showRequestFieldCounter;
             hasImeFieldCounter = true;
+            synchronized (imeSyncLock) {
+                imeSyncLock.notifyAll();
+            }
         }
         if (msg.hasImeBatchEdit) {
+            System.out.println("CastHubIME recv batchEdit imeCounter=" + msg.batchImeCounter
+                    + " fieldCounter=" + msg.batchFieldCounter);
             if (!hasImeCounter) {
                 imeCounter = msg.batchImeCounter;
             }
@@ -368,6 +547,36 @@ public final class RemoteSession {
         if (msg.hasRemoteError) {
             if (stateRef.get() != TvConnectionState.CONNECTED) {
                 setState(TvConnectionState.PAIRING_NEEDED, "Remote protocol error");
+            }
+        }
+        if (msg.remoteVoiceBegin != null) {
+            int sessionId = msg.remoteVoiceBegin.sessionId;
+            boolean endImmediately;
+            synchronized (voicePayloadLock) {
+                voicePayloadBuffer.reset();
+                activeVoiceSessionId.set(sessionId);
+                endImmediately = voiceCancelPending.getAndSet(false);
+            }
+            writeDirect(RemoteMessages.RemoteMessage.voiceBegin(sessionId));
+            if (endImmediately) {
+                endVoiceSession(sessionId);
+                return;
+            }
+            VoiceListener vl = voiceListenerRef.get();
+            if (vl != null) {
+                vl.onVoiceSessionStarted(sessionId, msg.remoteVoiceBegin.packageName);
+            }
+        }
+        if (msg.remoteVoiceEnd != null) {
+            int sessionId = msg.remoteVoiceEnd.sessionId;
+            synchronized (voicePayloadLock) {
+                activeVoiceSessionId.compareAndSet(sessionId, -1);
+                voiceCancelPending.set(false);
+                voicePayloadBuffer.reset();
+            }
+            VoiceListener vl = voiceListenerRef.getAndSet(null);
+            if (vl != null) {
+                vl.onVoiceSessionEnded(sessionId);
             }
         }
     }
@@ -411,6 +620,16 @@ public final class RemoteSession {
 
     private void closeSocketOnly(SSLSocket targetSocket) {
         out = null;
+        int endedVoiceId;
+        synchronized (voicePayloadLock) {
+            endedVoiceId = activeVoiceSessionId.getAndSet(-1);
+            voiceCancelPending.set(false);
+            voicePayloadBuffer.reset();
+        }
+        VoiceListener vl = voiceListenerRef.getAndSet(null);
+        if (vl != null && endedVoiceId >= 0) {
+            vl.onVoiceSessionEnded(endedVoiceId);
+        }
         if (targetSocket != null) {
             if (targetSocket == this.socket) {
                 this.socket = null;
@@ -432,6 +651,7 @@ public final class RemoteSession {
     public static int computeRequestedFeatures(boolean enableIme) {
         int features = RemoteMessages.FEATURE_PING
                 | RemoteMessages.FEATURE_KEY
+                | RemoteMessages.FEATURE_VOICE
                 | RemoteMessages.FEATURE_POWER
                 | RemoteMessages.FEATURE_VOLUME
                 | RemoteMessages.FEATURE_APP_LINK;

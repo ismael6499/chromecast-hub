@@ -26,7 +26,7 @@ public class TouchpadView extends View {
     private static final float SWIPE_STEP_DP = 32f;
     private static final float MIN_FLICK_DP = 22f;
     private static final float TAP_SLOP_DP = 14f;
-    private static final long LONG_PRESS_MS = 380L;
+    private static final long LONG_PRESS_MS = 230L;
 
     private final float swipeStepPx;
     private final float minFlickPx;

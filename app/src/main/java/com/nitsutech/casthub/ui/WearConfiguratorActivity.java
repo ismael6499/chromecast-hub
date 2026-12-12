@@ -2,7 +2,9 @@ package com.nitsutech.casthub.ui;
 
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ImageView;
+import android.widget.SeekBar;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
@@ -85,6 +87,32 @@ public class WearConfiguratorActivity extends AppCompatActivity {
         binding.switchWearRotaryVolume.setOnCheckedChangeListener((btn, checked) -> {
             config.setRotaryVolumeEnabled(checked);
             onConfigEdited();
+        });
+
+        int minPct = WearLayoutConfig.MIN_TOUCHPAD_WIDTH_PERCENT;
+        int maxPct = WearLayoutConfig.MAX_TOUCHPAD_WIDTH_PERCENT;
+        int curPct = config.getTouchpadWidthPercent();
+        binding.seekWearTouchpadWidth.setOnSeekBarChangeListener(null);
+        binding.seekWearTouchpadWidth.setMax(maxPct - minPct);
+        binding.seekWearTouchpadWidth.setProgress(curPct - minPct);
+        binding.tvWearTouchpadWidthValue.setText(getString(R.string.pad_pct_format, curPct));
+        binding.seekWearTouchpadWidth.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                int pct = minPct + progress;
+                binding.tvWearTouchpadWidthValue.setText(getString(R.string.pad_pct_format, pct));
+                if (!fromUser) return;
+                config.setTouchpadWidthPercent(pct);
+                renderWatchPreview();
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {}
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                onConfigEdited();
+            }
         });
     }
 
@@ -187,6 +215,16 @@ public class WearConfiguratorActivity extends AppCompatActivity {
             binding.previewPageRemote.setVisibility(View.VISIBLE);
             boolean isTouch = WearLayoutConfig.PAD_TOUCHPAD.equals(config.getPrimaryPadMode());
             binding.tvPreviewPadCenter.setText(isTouch ? R.string.mode_touchpad : R.string.dpad_ok);
+            float d = getResources().getDisplayMetrics().density;
+            ViewGroup.LayoutParams padLp = binding.tvPreviewPadCenter.getLayoutParams();
+            if (isTouch) {
+                padLp.width = Math.round(138f * d * (config.getTouchpadWidthPercent() / 100f));
+                padLp.height = Math.round(90f * d);
+            } else {
+                padLp.width = Math.round(88f * d);
+                padLp.height = Math.round(88f * d);
+            }
+            binding.tvPreviewPadCenter.setLayoutParams(padLp);
             binding.tvPreviewBezelBadge.setVisibility(
                     config.isRotaryVolumeEnabled() ? View.VISIBLE : View.INVISIBLE);
 

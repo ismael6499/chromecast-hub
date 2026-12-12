@@ -73,4 +73,25 @@ public class YoutubeQueueCacheTest {
         YoutubeQueueCache.onForegroundPackageObserved(null, tvId, "com.netflix.ninja");
         assertTrue(YoutubeQueueCache.willLikelyShowToast(null, tvId));
     }
+
+    @Test
+    public void ignoresOverlayForegroundWhenYoutubeMediaIsActive() {
+        String tvId = "test-tv-overlay";
+        YoutubeQueueCache.recordLoungeConnected(null, tvId);
+        assertFalse(YoutubeQueueCache.willLikelyShowToast(null, tvId));
+
+        YoutubeQueueCache.onCompanionPackagesObserved(
+                null, tvId, "com.nitsutech.omnitv", "com.google.android.youtube.tv");
+        assertFalse(YoutubeQueueCache.willLikelyShowToast(null, tvId));
+
+        // Single transient non-YouTube poll should not break the session yet
+        YoutubeQueueCache.onCompanionPackagesObserved(
+                null, tvId, "com.google.android.tvlauncher", "");
+        assertFalse(YoutubeQueueCache.willLikelyShowToast(null, tvId));
+
+        // Second consecutive non-YouTube poll breaks the session
+        YoutubeQueueCache.onCompanionPackagesObserved(
+                null, tvId, "com.netflix.ninja", "com.netflix.ninja");
+        assertTrue(YoutubeQueueCache.willLikelyShowToast(null, tvId));
+    }
 }

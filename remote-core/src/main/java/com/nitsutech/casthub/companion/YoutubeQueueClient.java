@@ -20,6 +20,7 @@ import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -87,7 +88,12 @@ public final class YoutubeQueueClient {
         public String gsessionId = "";
         public int lastAid;
         public String currentVideoId = "";
+        public String firstVideoId = "";
         public String listId = "";
+        public String videoIds = "";
+        public int currentIndex = -1;
+        public double currentTimeSec;
+        public boolean hasNowPlayingEvent;
         public String activeSubtitleLang = "";
         public int ridCounter = 1;
         public int ofsCounter;
@@ -119,17 +125,53 @@ public final class YoutubeQueueClient {
     }
 
     public QueueSnapshot connectAndFetchWithScreenId(String screenId) throws IOException {
-        LoungeSession session = openLoungeSessionForScreenId(screenId);
+        return connectAndFetchWithScreenId(screenId, null, null);
+    }
 
-        if (session.currentVideoId.isEmpty() || session.listId.isEmpty()) {
-            queryNowPlayingViaLongPoll(session);
+    public QueueSnapshot connectAndFetchWithScreenId(
+            String screenId,
+            String fallbackTitle,
+            String fallbackChannel) throws IOException {
+        LoungeSession session = openLoungeSessionForScreenId(screenId);
+        return fetchQueueForOpenSession(session, fallbackTitle, fallbackChannel, false);
+    }
+
+    public QueueSnapshot refreshQueueWithSession(
+            LoungeSession session,
+            String fallbackTitle,
+            String fallbackChannel) throws IOException {
+        if (session == null || session.sid.isEmpty() || session.gsessionId.isEmpty()) {
+            throw new IOException("No active Lounge session");
+        }
+        return fetchQueueForOpenSession(session, fallbackTitle, fallbackChannel, true);
+    }
+
+    private QueueSnapshot fetchQueueForOpenSession(
+            LoungeSession session,
+            String fallbackTitle,
+            String fallbackChannel,
+            boolean throwOnCommandFailure) throws IOException {
+        session.hasNowPlayingEvent = false;
+        session.firstVideoId = "";
+        queryNowPlayingViaLongPoll(session, throwOnCommandFailure);
+        if (session.currentVideoId.isEmpty() && !session.firstVideoId.isEmpty()) {
+            session.currentVideoId = session.firstVideoId;
         }
 
         QueueSnapshot snapshot;
         if (!session.currentVideoId.isEmpty() || !session.listId.isEmpty()) {
             snapshot = fetchWatchQueueMetadata(session.currentVideoId, session.listId);
+        } else if (fallbackTitle != null && !fallbackTitle.trim().isEmpty()) {
+            snapshot = fetchQueueBySearch(fallbackTitle, fallbackChannel);
         } else {
             snapshot = new QueueSnapshot();
+        }
+        if ((snapshot.upNextRecommendations || snapshot.items.isEmpty())
+                && !session.videoIds.isEmpty()) {
+            QueueSnapshot loungeQueue = fetchQueueFromVideoIds(session.videoIds, session.currentVideoId);
+            if (!loungeQueue.items.isEmpty()) {
+                snapshot = loungeQueue;
+            }
         }
         snapshot.session = session;
         return snapshot;
@@ -147,7 +189,18 @@ public final class YoutubeQueueClient {
 
     public SubtitleSessionInfo connectAndFetchSubtitles(String tvHost) throws IOException {
         LoungeSession session = openLoungeSession(tvHost);
-        queryNowPlayingViaLongPoll(session);
+        return fetchSubtitlesWithSession(session);
+    }
+
+    public SubtitleSessionInfo fetchSubtitlesWithSession(LoungeSession session) throws IOException {
+        if (session == null || session.sid.isEmpty() || session.gsessionId.isEmpty()) {
+            throw new IOException("No active Lounge session");
+        }
+        session.hasNowPlayingEvent = false;
+        queryNowPlayingViaLongPoll(session, true);
+        if (session.currentVideoId.isEmpty() && !session.firstVideoId.isEmpty()) {
+            session.currentVideoId = session.firstVideoId;
+        }
         SubtitleSessionInfo info = new SubtitleSessionInfo();
         info.session = session;
         info.videoId = session.currentVideoId != null ? session.currentVideoId : "";
@@ -265,6 +318,9 @@ public final class YoutubeQueueClient {
                     if (itemObj.has("videoRenderer") && itemObj.get("videoRenderer").isJsonObject()) {
                         String vid = str(itemObj.getAsJsonObject("videoRenderer"), "videoId");
                         if (!vid.isEmpty()) return vid;
+                    } else if (itemObj.has("lockupViewModel") && itemObj.get("lockupViewModel").isJsonObject()) {
+                        QueueItem q = parseLockupItem(itemObj.getAsJsonObject("lockupViewModel"), "", 0);
+                        if (q != null && !q.videoId.isEmpty()) return q.videoId;
                     }
                 }
             }
@@ -299,6 +355,13 @@ public final class YoutubeQueueClient {
         if (session == null || items == null || items.isEmpty()) {
             return;
         }
+        try {
+            session.hasNowPlayingEvent = false;
+            queryNowPlayingViaLongPoll(session, true);
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception ignored) {
+        }
         int rid = ++session.ridCounter;
         String url = "https://www.youtube.com/api/lounge/bc/bind"
                 + "?RID=" + rid
@@ -311,8 +374,63 @@ public final class YoutubeQueueClient {
                 + "&name=" + enc(LOUNGE_CLIENT_NAME)
                 + "&app=youtube-desktop"
                 + "&mdx-version=3";
-        String body = buildUpdatePlaylistBody(session, items);
+        String body = buildReorderPlaylistBody(session, items);
         postForm(url, body, 6000, session.loungeToken);
+
+        StringBuilder csv = new StringBuilder();
+        for (int i = 0; i < items.size(); i++) {
+            QueueItem q = items.get(i);
+            q.index = i;
+            if (q.videoId != null && !q.videoId.isEmpty()) {
+                if (csv.length() > 0) csv.append(',');
+                csv.append(q.videoId);
+            }
+        }
+        session.videoIds = csv.toString();
+        session.listId = "";
+        try {
+            session.hasNowPlayingEvent = false;
+            queryNowPlayingViaLongPoll(session, false);
+        } catch (Exception ignored) {
+        }
+    }
+
+    static String buildReorderPlaylistBody(LoungeSession session, List<QueueItem> items) {
+        int ofs = session.ofsCounter++;
+        StringBuilder videoIds = new StringBuilder();
+        String activeVid = session.currentVideoId != null ? session.currentVideoId : "";
+        int activeIdx = -1;
+        String firstVid = "";
+        for (int i = 0; i < items.size(); i++) {
+            QueueItem q = items.get(i);
+            q.index = i;
+            if (q.videoId != null && !q.videoId.isEmpty()) {
+                if (firstVid.isEmpty()) firstVid = q.videoId;
+                if (videoIds.length() > 0) videoIds.append(',');
+                videoIds.append(q.videoId);
+                if (!activeVid.isEmpty() && activeVid.equals(q.videoId)) {
+                    activeIdx = i;
+                } else if (activeIdx < 0 && q.current) {
+                    activeIdx = i;
+                    activeVid = q.videoId;
+                }
+            }
+        }
+        if (activeVid.isEmpty()) {
+            activeVid = firstVid;
+        }
+        if (activeIdx < 0) {
+            activeIdx = 0;
+        }
+        long startSec = Math.max(0L, Math.round(session.currentTimeSec));
+        StringBuilder body = new StringBuilder();
+        body.append("count=1&ofs=").append(ofs);
+        body.append("&req0__sc=setPlaylist");
+        body.append("&req0_videoId=").append(enc(activeVid));
+        body.append("&req0_currentIndex=").append(activeIdx);
+        body.append("&req0_currentTime=").append(startSec);
+        body.append("&req0_videoIds=").append(enc(videoIds.toString()));
+        return body.toString();
     }
 
     static String buildUpdatePlaylistBody(LoungeSession session, List<QueueItem> items) {
@@ -343,9 +461,16 @@ public final class YoutubeQueueClient {
         body.append("&req0__sc=setPlaylist");
         body.append("&req0_videoId=").append(enc(item.videoId));
         body.append("&req0_currentTime=0");
-        if (session.listId != null && !session.listId.isEmpty()) {
+        boolean hasListId = session.listId != null && !session.listId.isEmpty();
+        if (hasListId) {
             body.append("&req0_listId=").append(enc(session.listId));
             body.append("&req0_currentIndex=").append(Math.max(0, item.index));
+        }
+        boolean dynamicQueue = !hasListId
+                || session.listId.startsWith("RQ")
+                || session.listId.startsWith("TLPQ");
+        if (dynamicQueue && session.videoIds != null && !session.videoIds.isEmpty()) {
+            body.append("&req0_videoIds=").append(enc(session.videoIds));
         }
         return body.toString();
     }
@@ -653,7 +778,14 @@ public final class YoutubeQueueClient {
         return session;
     }
 
-    private void queryNowPlayingViaLongPoll(LoungeSession session) {
+    public void queryNowPlayingViaLongPoll(LoungeSession session) {
+        try {
+            queryNowPlayingViaLongPoll(session, false);
+        } catch (IOException ignored) {
+        }
+    }
+
+    private void queryNowPlayingViaLongPoll(LoungeSession session, boolean throwOnCommandFailure) throws IOException {
         AtomicReference<HttpURLConnection> connRef = new AtomicReference<>();
         CountDownLatch finished = new CountDownLatch(1);
         Thread pollThread = new Thread(() -> {
@@ -672,20 +804,31 @@ public final class YoutubeQueueClient {
                 HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
                 conn.setRequestMethod("GET");
                 conn.setConnectTimeout(3000);
-                conn.setReadTimeout(2200);
+                conn.setReadTimeout(3500);
                 conn.setRequestProperty("X-YouTube-LoungeId-Token", session.loungeToken);
                 connRef.set(conn);
                 if (conn.getResponseCode() == 200) {
                     InputStream in = conn.getInputStream();
-                    StringBuilder acc = new StringBuilder();
+                    ByteArrayOutputStream rawOut = new ByteArrayOutputStream();
                     byte[] buf = new byte[4096];
-                    long deadline = System.currentTimeMillis() + 1800L;
+                    long deadline = System.currentTimeMillis() + 3000L;
+                    long nowPlayingSeenAt = 0L;
                     while (System.currentTimeMillis() < deadline) {
                         int n = in.read(buf);
                         if (n <= 0) break;
-                        acc.append(new String(buf, 0, n, StandardCharsets.UTF_8));
-                        applyLoungeChunks(session, acc.toString());
-                        if (!session.currentVideoId.isEmpty() && !session.listId.isEmpty()) {
+                        rawOut.write(buf, 0, n);
+                        applyLoungeChunks(session, rawOut.toString(StandardCharsets.UTF_8.name()));
+                        if (session.hasNowPlayingEvent && nowPlayingSeenAt == 0L) {
+                            nowPlayingSeenAt = System.currentTimeMillis();
+                        }
+                        boolean hasFullQueue = session.hasNowPlayingEvent
+                                && !session.currentVideoId.isEmpty()
+                                && !session.listId.isEmpty()
+                                && !session.videoIds.isEmpty();
+                        boolean settledSingle = session.hasNowPlayingEvent
+                                && nowPlayingSeenAt > 0L
+                                && (System.currentTimeMillis() - nowPlayingSeenAt) >= 350L;
+                        if (hasFullQueue || settledSingle) {
                             break;
                         }
                     }
@@ -713,7 +856,11 @@ public final class YoutubeQueueClient {
                     + "&app=youtube-desktop"
                     + "&mdx-version=3";
             postForm(postUrl, "count=1&ofs=" + ofs + "&req0__sc=getNowPlaying", 4000, session.loungeToken);
-            finished.await(1900, TimeUnit.MILLISECONDS);
+            finished.await(3300, TimeUnit.MILLISECONDS);
+        } catch (IOException e) {
+            if (throwOnCommandFailure) {
+                throw e;
+            }
         } catch (Exception ignored) {
         } finally {
             HttpURLConnection c = connRef.get();
@@ -753,14 +900,39 @@ public final class YoutubeQueueClient {
                         session.sid = payload.get(1).getAsString();
                     } else if ("S".equals(eventType) && payload.size() >= 2 && payload.get(1).isJsonPrimitive()) {
                         session.gsessionId = payload.get(1).getAsString();
-                    } else if (("nowPlaying".equals(eventType) || "playlistModified".equals(eventType))
+                    } else if ("nowPlaying".equals(eventType)
                             && payload.size() >= 2 && payload.get(1).isJsonObject()) {
+                        session.hasNowPlayingEvent = true;
                         JsonObject data = payload.get(1).getAsJsonObject();
                         String vId = str(data, "videoId");
-                        if (vId.isEmpty()) vId = str(data, "firstVideoId");
                         if (!vId.isEmpty()) session.currentVideoId = vId;
                         String lId = str(data, "listId");
                         if (!lId.isEmpty()) session.listId = lId;
+                        String vIds = str(data, "videoIds");
+                        if (!vIds.isEmpty()) session.videoIds = vIds;
+                        int curIdx = intStr(data, "currentIndex", -1);
+                        if (curIdx >= 0) session.currentIndex = curIdx;
+                        double curTime = doubleStr(data, "currentTime", -1.0);
+                        if (curTime >= 0.0) session.currentTimeSec = curTime;
+                    } else if ("playlistModified".equals(eventType)
+                            && payload.size() >= 2 && payload.get(1).isJsonObject()) {
+                        JsonObject data = payload.get(1).getAsJsonObject();
+                        String lId = str(data, "listId");
+                        if (!lId.isEmpty()) session.listId = lId;
+                        String vIds = str(data, "videoIds");
+                        if (!vIds.isEmpty()) session.videoIds = vIds;
+                        String firstVid = str(data, "firstVideoId");
+                        if (!firstVid.isEmpty()) session.firstVideoId = firstVid;
+                        int curIdx = intStr(data, "currentIndex", -1);
+                        if (curIdx >= 0) session.currentIndex = curIdx;
+                        double curTime = doubleStr(data, "currentTime", -1.0);
+                        if (curTime >= 0.0) session.currentTimeSec = curTime;
+                        String vId = str(data, "videoId");
+                        if (!vId.isEmpty()) {
+                            session.currentVideoId = vId;
+                        } else if (session.currentVideoId.isEmpty() && !firstVid.isEmpty() && !session.hasNowPlayingEvent) {
+                            // Keep firstVideoId only in session.firstVideoId until nowPlaying arrives.
+                        }
                     } else if ("onSubtitlesTrackChanged".equals(eventType)
                             && payload.size() >= 2 && payload.get(1).isJsonObject()) {
                         JsonObject data = payload.get(1).getAsJsonObject();
@@ -770,6 +942,75 @@ public final class YoutubeQueueClient {
             } catch (Exception ignored) {
             }
         }
+    }
+
+    public QueueSnapshot fetchQueueFromVideoIds(String csvVideoIds, String currentVideoId) {
+        QueueSnapshot out = new QueueSnapshot();
+        if (csvVideoIds == null || csvVideoIds.trim().isEmpty()) {
+            return out;
+        }
+        String[] parts = csvVideoIds.split(",");
+        List<String> ids = new ArrayList<>();
+        for (String raw : parts) {
+            String vid = raw != null ? raw.trim() : "";
+            if (!vid.isEmpty() && ids.size() < 25) {
+                ids.add(vid);
+            }
+        }
+        if (ids.isEmpty()) {
+            return out;
+        }
+        QueueItem[] resolved = new QueueItem[ids.size()];
+        List<Thread> workers = new ArrayList<>(ids.size());
+        for (int i = 0; i < ids.size(); i++) {
+            final int idx = i;
+            final String vid = ids.get(i);
+            Thread t = new Thread(() -> {
+                QueueItem q = new QueueItem();
+                q.videoId = vid;
+                q.index = idx;
+                q.current = currentVideoId != null && !currentVideoId.isEmpty() && currentVideoId.equals(vid);
+                q.thumbnailUrl = "https://i.ytimg.com/vi/" + vid + "/mqdefault.jpg";
+                try {
+                    String oembedUrl = "https://www.youtube.com/oembed?url="
+                            + enc("https://www.youtube.com/watch?v=" + vid)
+                            + "&format=json";
+                    String json = getPlainText(oembedUrl, 4000);
+                    JsonObject obj = JsonParser.parseString(json).getAsJsonObject();
+                    q.title = str(obj, "title");
+                    q.channel = str(obj, "author_name");
+                    String thumb = str(obj, "thumbnail_url");
+                    if (!thumb.isEmpty()) {
+                        q.thumbnailUrl = thumb;
+                    }
+                } catch (Exception ignored) {
+                }
+                if (q.title.isEmpty()) {
+                    q.title = vid;
+                }
+                resolved[idx] = q;
+            }, "yt-oembed-" + idx);
+            t.setDaemon(true);
+            t.start();
+            workers.add(t);
+        }
+        long waitDeadline = System.currentTimeMillis() + 5000L;
+        for (Thread w : workers) {
+            long rem = Math.max(50L, waitDeadline - System.currentTimeMillis());
+            try {
+                w.join(rem);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        for (QueueItem q : resolved) {
+            if (q != null) {
+                out.items.add(q);
+            }
+        }
+        out.upNextRecommendations = false;
+        return out;
     }
 
     // --- YouTube Watch HTML & ytInitialData parser ---
@@ -898,21 +1139,116 @@ public final class YoutubeQueueClient {
             JsonObject secondary = objPath(twoCol, "secondaryResults", "secondaryResults");
             if (secondary != null && secondary.has("results") && secondary.get("results").isJsonArray()) {
                 out.upNextRecommendations = true;
-                int idx = 0;
-                for (JsonElement el : secondary.getAsJsonArray("results")) {
-                    if (!el.isJsonObject()) continue;
-                    JsonObject obj = el.getAsJsonObject();
-                    if (obj.has("compactVideoRenderer") && obj.get("compactVideoRenderer").isJsonObject()) {
-                        QueueItem item = parseRendererItem(obj.getAsJsonObject("compactVideoRenderer"), activeVideoId, idx);
-                        if (item != null) {
-                            out.items.add(item);
-                            idx++;
+                collectSecondaryItems(secondary.getAsJsonArray("results"), activeVideoId, out.items);
+            }
+        }
+        return out;
+    }
+
+    private static void collectSecondaryItems(JsonArray arr, String activeVideoId, List<QueueItem> out) {
+        if (arr == null || out == null) return;
+        for (JsonElement el : arr) {
+            if (!el.isJsonObject()) continue;
+            JsonObject obj = el.getAsJsonObject();
+            if (obj.has("compactVideoRenderer") && obj.get("compactVideoRenderer").isJsonObject()) {
+                QueueItem item = parseRendererItem(
+                        obj.getAsJsonObject("compactVideoRenderer"), activeVideoId, out.size());
+                if (item != null) out.add(item);
+            } else if (obj.has("lockupViewModel") && obj.get("lockupViewModel").isJsonObject()) {
+                QueueItem item = parseLockupItem(
+                        obj.getAsJsonObject("lockupViewModel"), activeVideoId, out.size());
+                if (item != null) out.add(item);
+            } else if (obj.has("itemSectionRenderer") && obj.get("itemSectionRenderer").isJsonObject()) {
+                JsonObject isr = obj.getAsJsonObject("itemSectionRenderer");
+                if (isr.has("contents") && isr.get("contents").isJsonArray()) {
+                    collectSecondaryItems(isr.getAsJsonArray("contents"), activeVideoId, out);
+                }
+            }
+        }
+    }
+
+    private static QueueItem parseLockupItem(JsonObject lockup, String activeVideoId, int index) {
+        if (lockup == null) return null;
+        String contentType = str(lockup, "contentType");
+        if ("LOCKUP_CONTENT_TYPE_PLAYLIST".equals(contentType)) {
+            return null;
+        }
+        JsonObject watchEp = objPath(lockup, "rendererContext", "commandContext", "onTap",
+                "innertubeCommand", "watchEndpoint");
+        String videoId = watchEp != null ? str(watchEp, "videoId") : "";
+        if (videoId.isEmpty()) {
+            videoId = str(lockup, "contentId");
+        }
+        if (videoId.isEmpty()) return null;
+
+        QueueItem item = new QueueItem();
+        item.videoId = videoId;
+        JsonObject metaVm = objPath(lockup, "metadata", "lockupMetadataViewModel");
+        if (metaVm != null) {
+            JsonObject titleObj = metaVm.has("title") && metaVm.get("title").isJsonObject()
+                    ? metaVm.getAsJsonObject("title") : null;
+            item.title = titleObj != null ? str(titleObj, "content") : "";
+            if (item.title.isEmpty()) {
+                item.title = extractText(metaVm.get("title"));
+            }
+            JsonObject contentMeta = objPath(metaVm, "metadata", "contentMetadataViewModel");
+            if (contentMeta != null && contentMeta.has("metadataRows")
+                    && contentMeta.get("metadataRows").isJsonArray()) {
+                JsonArray rows = contentMeta.getAsJsonArray("metadataRows");
+                if (!rows.isEmpty() && rows.get(0).isJsonObject()) {
+                    JsonObject r0 = rows.get(0).getAsJsonObject();
+                    if (r0.has("metadataParts") && r0.get("metadataParts").isJsonArray()) {
+                        JsonArray parts = r0.getAsJsonArray("metadataParts");
+                        if (!parts.isEmpty() && parts.get(0).isJsonObject()) {
+                            JsonObject txtObj = objPath(parts.get(0).getAsJsonObject(), "text");
+                            item.channel = txtObj != null ? str(txtObj, "content") : "";
                         }
                     }
                 }
             }
         }
-        return out;
+
+        JsonObject thumbVm = objPath(lockup, "contentImage", "thumbnailViewModel");
+        if (thumbVm != null) {
+            if (thumbVm.has("overlays") && thumbVm.get("overlays").isJsonArray()) {
+                for (JsonElement ovEl : thumbVm.getAsJsonArray("overlays")) {
+                    if (!ovEl.isJsonObject()) continue;
+                    JsonObject bottomOv = objPath(ovEl.getAsJsonObject(), "thumbnailBottomOverlayViewModel");
+                    if (bottomOv != null && bottomOv.has("badges") && bottomOv.get("badges").isJsonArray()) {
+                        for (JsonElement bEl : bottomOv.getAsJsonArray("badges")) {
+                            if (!bEl.isJsonObject()) continue;
+                            JsonObject badgeVm = objPath(bEl.getAsJsonObject(), "thumbnailBadgeViewModel");
+                            if (badgeVm != null) {
+                                String dur = str(badgeVm, "text");
+                                if (!dur.isEmpty()) {
+                                    item.duration = dur;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (!item.duration.isEmpty()) break;
+                }
+            }
+            JsonObject imgObj = objPath(thumbVm, "image");
+            if (imgObj != null && imgObj.has("sources") && imgObj.get("sources").isJsonArray()) {
+                String chosen = "";
+                for (JsonElement sEl : imgObj.getAsJsonArray("sources")) {
+                    if (!sEl.isJsonObject()) continue;
+                    String u = str(sEl.getAsJsonObject(), "url");
+                    if (!u.isEmpty()) chosen = u;
+                }
+                if (!chosen.isEmpty()) {
+                    item.thumbnailUrl = chosen.startsWith("//") ? "https:" + chosen : chosen;
+                }
+            }
+        }
+        if (item.thumbnailUrl.isEmpty()) {
+            item.thumbnailUrl = "https://i.ytimg.com/vi/" + videoId + "/mqdefault.jpg";
+        }
+        item.index = index;
+        item.current = activeVideoId != null && !activeVideoId.isEmpty() && activeVideoId.equals(videoId);
+        return item;
     }
 
     private static QueueItem parseRendererItem(JsonObject renderer, String activeVideoId, int index) {
@@ -1046,6 +1382,111 @@ public final class YoutubeQueueClient {
             baos.write(buf, 0, n);
         }
         return baos.toString(StandardCharsets.UTF_8.name());
+    }
+
+    public static boolean isYoutubeOrSmartTubePackage(String pkg) {
+        return "com.google.android.youtube.tv".equals(pkg) || isSmartTubePackage(pkg);
+    }
+
+    public static boolean isSmartTubePackage(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return false;
+        return pkg.contains("smarttube") || pkg.contains("teamsmart.videomanager");
+    }
+
+    public static int matchAndMarkCurrent(
+            List<QueueItem> items,
+            String playingTitle,
+            String playingChannel) {
+        if (items == null || items.isEmpty()) return -1;
+        String normTarget = normalizeForMatch(playingTitle);
+        if (normTarget.isEmpty()) return -1;
+        String normChannel = normalizeForMatch(playingChannel);
+
+        int exactMatch = -1;
+        for (int i = 0; i < items.size(); i++) {
+            String normItem = normalizeForMatch(items.get(i).title);
+            if (normItem.equals(normTarget)) {
+                if (exactMatch < 0) {
+                    exactMatch = i;
+                } else if (!normChannel.isEmpty()
+                        && normalizeForMatch(items.get(i).channel).contains(normChannel)) {
+                    exactMatch = i;
+                }
+            }
+        }
+
+        int matched = exactMatch;
+        if (matched < 0 && normTarget.length() >= 10) {
+            for (int i = 0; i < items.size(); i++) {
+                String normItem = normalizeForMatch(items.get(i).title);
+                if (normItem.length() >= 10
+                        && (normItem.startsWith(normTarget) || normTarget.startsWith(normItem))) {
+                    matched = i;
+                    break;
+                }
+            }
+        }
+
+        if (matched >= 0) {
+            for (int i = 0; i < items.size(); i++) {
+                items.get(i).current = (i == matched);
+            }
+        }
+        return matched;
+    }
+
+    public static String normalizeForMatch(String text) {
+        if (text == null) return "";
+        String t = text.trim().toLowerCase(Locale.ROOT);
+        while (t.endsWith("...") || t.endsWith("\u2026")) {
+            t = t.endsWith("...") ? t.substring(0, t.length() - 3).trim() : t.substring(0, t.length() - 1).trim();
+        }
+        return t.replaceAll("\\s+", " ");
+    }
+
+    private static String getPlainText(String urlStr, int timeoutMs) throws IOException {
+        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+        conn.setRequestMethod("GET");
+        conn.setConnectTimeout(timeoutMs);
+        conn.setReadTimeout(timeoutMs);
+        int code = conn.getResponseCode();
+        if (code < 200 || code >= 300) {
+            conn.disconnect();
+            throw new IOException("HTTP " + code);
+        }
+        String resp = readAllUtf8(conn.getInputStream());
+        conn.disconnect();
+        return resp;
+    }
+
+    private static double doubleStr(JsonObject obj, String key, double fallback) {
+        if (obj == null || !obj.has(key) || !obj.get(key).isJsonPrimitive()) {
+            return fallback;
+        }
+        try {
+            return obj.get(key).getAsDouble();
+        } catch (Exception e) {
+            try {
+                return Double.parseDouble(obj.get(key).getAsString().trim());
+            } catch (Exception ignored) {
+                return fallback;
+            }
+        }
+    }
+
+    private static int intStr(JsonObject obj, String key, int fallback) {
+        if (obj == null || !obj.has(key) || !obj.get(key).isJsonPrimitive()) {
+            return fallback;
+        }
+        try {
+            return obj.get(key).getAsInt();
+        } catch (Exception e) {
+            try {
+                return Integer.parseInt(obj.get(key).getAsString().trim());
+            } catch (Exception ignored) {
+                return fallback;
+            }
+        }
     }
 
     private static String str(JsonObject obj, String key) {

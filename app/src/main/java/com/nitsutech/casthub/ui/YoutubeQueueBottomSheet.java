@@ -240,6 +240,7 @@ public class YoutubeQueueBottomSheet extends BottomSheetDialogFragment {
         snap.playlistTitle = cached.playlistTitle;
         snap.upNextRecommendations = cached.upNextRecommendations;
         snap.items.addAll(cached.items);
+        snap.session = YoutubeQueueCache.getActiveSession(tvId);
         cachedListId = cached.listId != null ? cached.listId : "";
         YoutubeQueueCache.matchAndMarkCurrent(snap.items, playingTitle, playingChannel);
 
@@ -254,7 +255,9 @@ public class YoutubeQueueBottomSheet extends BottomSheetDialogFragment {
             loadQueueLive();
             return;
         }
-        if (YoutubeQueueCache.willLikelyShowToast(requireContext(), tvId)) {
+        boolean hasSession = (currentSnapshot != null && currentSnapshot.session != null)
+                || YoutubeQueueCache.hasActiveSession(tvId);
+        if (!hasSession && YoutubeQueueCache.willLikelyShowToast(requireContext(), tvId)) {
             new MaterialAlertDialogBuilder(requireContext())
                     .setTitle(R.string.yt_queue_warn_title)
                     .setMessage(R.string.yt_queue_warn_message)
@@ -277,40 +280,52 @@ public class YoutubeQueueBottomSheet extends BottomSheetDialogFragment {
         String stScreenId = smartTubeMode
                 ? YoutubeQueueCache.getSmartTubeScreenId(requireContext(), tvId)
                 : "";
-        YoutubeQueueClient.LoungeSession prevSession = currentSnapshot != null ? currentSnapshot.session : null;
+        YoutubeQueueClient.LoungeSession prevSession = currentSnapshot != null && currentSnapshot.session != null
+                ? currentSnapshot.session
+                : YoutubeQueueCache.getActiveSession(tvId);
 
         executor.execute(() -> {
-            if (prevSession != null) {
-                queueClient.terminate(prevSession);
-            }
             try {
-                YoutubeQueueClient.QueueSnapshot snap;
-                if (smartTubeMode) {
-                    if (!stScreenId.isEmpty()) {
-                        snap = queueClient.connectAndFetchWithScreenId(stScreenId);
+                YoutubeQueueClient.QueueSnapshot snap = null;
+                if (prevSession != null && (!smartTubeMode || !stScreenId.isEmpty())) {
+                    try {
+                        snap = queueClient.refreshQueueWithSession(prevSession, playingTitle, playingChannel);
+                    } catch (Exception staleErr) {
+                        YoutubeQueueCache.clearActiveSession(tvId);
+                    }
+                }
+                if (snap == null) {
+                    if (smartTubeMode) {
+                        if (!stScreenId.isEmpty()) {
+                            snap = queueClient.connectAndFetchWithScreenId(stScreenId, playingTitle, playingChannel);
+                            if (isAdded()) {
+                                YoutubeQueueCache.recordLoungeConnected(requireContext(), tvId);
+                            }
+                        } else {
+                            snap = queueClient.fetchQueueBySearch(playingTitle, playingChannel);
+                        }
+                    } else {
+                        snap = queueClient.connectAndFetchQueue(tvHost);
                         if (isAdded()) {
                             YoutubeQueueCache.recordLoungeConnected(requireContext(), tvId);
                         }
-                    } else {
-                        snap = queueClient.fetchQueueBySearch(playingTitle, playingChannel);
-                    }
-                } else {
-                    snap = queueClient.connectAndFetchQueue(tvHost);
-                    if (isAdded()) {
-                        YoutubeQueueCache.recordLoungeConnected(requireContext(), tvId);
                     }
                 }
 
                 if (isAdded()) {
+                    if (snap.session != null) {
+                        YoutubeQueueCache.saveActiveSession(tvId, snap.session);
+                    }
                     YoutubeQueueCache.matchAndMarkCurrent(snap.items, playingTitle, playingChannel);
                     YoutubeQueueCache.save(requireContext(), cacheKey(), snap);
                 }
+                YoutubeQueueClient.QueueSnapshot finalSnap = snap;
                 mainHandler.post(() -> {
                     if (!isAdded()) return;
-                    cachedListId = snap.session != null && snap.session.listId != null ? snap.session.listId : "";
-                    currentSnapshot = snap;
+                    cachedListId = finalSnap.session != null && finalSnap.session.listId != null ? finalSnap.session.listId : "";
+                    currentSnapshot = finalSnap;
                     updateSmartTubeChrome();
-                    renderSnapshot(snap, false);
+                    renderSnapshot(finalSnap, false);
                 });
             } catch (YoutubeQueueClient.YoutubeNotActiveException e) {
                 mainHandler.post(() -> showError(getString(R.string.yt_queue_err_inactive)));
@@ -421,7 +436,8 @@ public class YoutubeQueueBottomSheet extends BottomSheetDialogFragment {
             openSmartTubeLinkDialog();
             return;
         }
-        if (currentSnapshot.session == null && YoutubeQueueCache.willLikelyShowToast(requireContext(), tvId)) {
+        boolean hasSession = currentSnapshot.session != null || YoutubeQueueCache.hasActiveSession(tvId);
+        if (!hasSession && YoutubeQueueCache.willLikelyShowToast(requireContext(), tvId)) {
             new MaterialAlertDialogBuilder(requireContext())
                     .setTitle(R.string.yt_queue_warn_title)
                     .setMessage(R.string.yt_queue_warn_message)
@@ -435,7 +451,8 @@ public class YoutubeQueueBottomSheet extends BottomSheetDialogFragment {
 
     private void confirmAndApplyOrder() {
         if (currentSnapshot == null || smartTubeMode) return;
-        if (currentSnapshot.session == null && YoutubeQueueCache.willLikelyShowToast(requireContext(), tvId)) {
+        boolean hasSession = currentSnapshot.session != null || YoutubeQueueCache.hasActiveSession(tvId);
+        if (!hasSession && YoutubeQueueCache.willLikelyShowToast(requireContext(), tvId)) {
             new MaterialAlertDialogBuilder(requireContext())
                     .setTitle(R.string.yt_queue_warn_title)
                     .setMessage(R.string.yt_queue_warn_message)
@@ -463,8 +480,12 @@ public class YoutubeQueueBottomSheet extends BottomSheetDialogFragment {
                     reopenSession(stScreenId);
                     queueClient.updatePlaylistOrder(currentSnapshot.session, ordered);
                 }
+                currentSnapshot.upNextRecommendations = false;
                 currentSnapshot.items.clear();
                 currentSnapshot.items.addAll(ordered);
+                if (currentSnapshot.session != null && currentSnapshot.session.listId != null) {
+                    cachedListId = currentSnapshot.session.listId;
+                }
                 if (isAdded()) {
                     YoutubeQueueCache.save(requireContext(), cacheKey(), currentSnapshot);
                 }
@@ -495,10 +516,12 @@ public class YoutubeQueueBottomSheet extends BottomSheetDialogFragment {
         executor.execute(() -> {
             try {
                 ensureSessionReady(stScreenId);
+                populateSessionVideoIdsIfQueue();
                 try {
                     queueClient.playQueueVideo(currentSnapshot.session, item);
                 } catch (Exception staleErr) {
                     reopenSession(stScreenId);
+                    populateSessionVideoIdsIfQueue();
                     queueClient.playQueueVideo(currentSnapshot.session, item);
                 }
                 for (YoutubeQueueClient.QueueItem q : currentSnapshot.items) {
@@ -528,8 +551,30 @@ public class YoutubeQueueBottomSheet extends BottomSheetDialogFragment {
         });
     }
 
+    private void populateSessionVideoIdsIfQueue() {
+        if (currentSnapshot == null || currentSnapshot.session == null
+                || currentSnapshot.upNextRecommendations
+                || !currentSnapshot.session.videoIds.isEmpty()
+                || currentSnapshot.items == null || currentSnapshot.items.isEmpty()) {
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (YoutubeQueueClient.QueueItem q : currentSnapshot.items) {
+            if (q != null && q.videoId != null && !q.videoId.isEmpty()) {
+                if (sb.length() > 0) sb.append(',');
+                sb.append(q.videoId);
+            }
+        }
+        currentSnapshot.session.videoIds = sb.toString();
+    }
+
     private void ensureSessionReady(String stScreenId) throws java.io.IOException {
         if (currentSnapshot.session == null) {
+            YoutubeQueueClient.LoungeSession warm = YoutubeQueueCache.getActiveSession(tvId);
+            if (warm != null && warm.sid != null && !warm.sid.isEmpty()) {
+                currentSnapshot.session = warm;
+                return;
+            }
             reopenSession(stScreenId);
         }
     }
@@ -538,10 +583,12 @@ public class YoutubeQueueBottomSheet extends BottomSheetDialogFragment {
         YoutubeQueueClient.LoungeSession opened = smartTubeMode && !stScreenId.isEmpty()
                 ? queueClient.openLoungeSessionForScreenId(stScreenId)
                 : queueClient.openLoungeSession(tvHost);
+        queueClient.queryNowPlayingViaLongPoll(opened);
         if (opened.listId.isEmpty() && !cachedListId.isEmpty()) {
             opened.listId = cachedListId;
         }
         currentSnapshot.session = opened;
+        YoutubeQueueCache.saveActiveSession(tvId, opened);
         if (isAdded()) {
             YoutubeQueueCache.recordLoungeConnected(requireContext(), tvId);
         }
@@ -555,9 +602,7 @@ public class YoutubeQueueBottomSheet extends BottomSheetDialogFragment {
         }
         YoutubeQueueClient.LoungeSession session = currentSnapshot != null ? currentSnapshot.session : null;
         if (session != null) {
-            Thread cleanup = new Thread(() -> queueClient.terminate(session), "yt-lounge-term");
-            cleanup.setDaemon(true);
-            cleanup.start();
+            YoutubeQueueCache.saveActiveSession(tvId, session);
             currentSnapshot.session = null;
         }
         executor.shutdownNow();

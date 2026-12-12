@@ -206,4 +206,22 @@
         </LinearLayout>
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/btnWearYoutubeQueue"
+        android:layout_width="wrap_content"
+        android:layout_height="24dp"
+        android:layout_marginTop="5dp"
+        android:background="@drawable/bg_wear_pill_blue"
+        android:clickable="true"
+        android:contentDescription="@string/cd_yt_queue"
+        android:focusable="true"
+        android:gravity="center"
+        android:minWidth="68dp"
+        android:paddingHorizontal="12dp"
+        android:text="@string/yt_queue_btn"
+        android:textColor="#041E2B"
+        android:textSize="10sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
 </LinearLayout>

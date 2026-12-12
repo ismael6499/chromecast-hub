@@ -19,6 +19,7 @@ import com.nitsutech.casthub.R;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 2x4 grid adapter allowing drag-and-drop or tap-to-swap customization of the remote control buttons.
@@ -30,11 +31,13 @@ public class ButtonSlotAdapter extends RecyclerView.Adapter<ButtonSlotAdapter.VH
     }
 
     private final List<String> items;
+    private final Set<String> hiddenButtons;
     private final Listener listener;
     private int selectedPosition = RecyclerView.NO_POSITION;
 
-    public ButtonSlotAdapter(List<String> items, Listener listener) {
+    public ButtonSlotAdapter(List<String> items, Set<String> hiddenButtons, Listener listener) {
         this.items = items;
+        this.hiddenButtons = hiddenButtons;
         this.listener = listener;
     }
 
@@ -66,11 +69,17 @@ public class ButtonSlotAdapter extends RecyclerView.Adapter<ButtonSlotAdapter.VH
         }
     }
 
-    public void setItems(List<String> newItems) {
+    public void setItems(List<String> newItems, Set<String> newHidden) {
         selectedPosition = RecyclerView.NO_POSITION;
         items.clear();
         if (newItems != null) {
             items.addAll(newItems);
+        }
+        if (hiddenButtons != null) {
+            hiddenButtons.clear();
+            if (newHidden != null) {
+                hiddenButtons.addAll(newHidden);
+            }
         }
         notifyDataSetChanged();
     }
@@ -94,6 +103,24 @@ public class ButtonSlotAdapter extends RecyclerView.Adapter<ButtonSlotAdapter.VH
                 : (PadSizePrefs.BTN_PLAY_PAUSE.equals(id) ? R.color.ch_primary : R.color.ch_text_primary);
         holder.ivIcon.setImageTintList(ColorStateList.valueOf(
                 ContextCompat.getColor(holder.itemView.getContext(), iconTint)));
+
+        boolean isHidden = hiddenButtons != null && hiddenButtons.contains(id);
+        holder.card.setAlpha(isHidden ? 0.42f : 1f);
+        holder.ivVis.setImageResource(isHidden ? R.drawable.ic_add : R.drawable.ic_remove);
+        holder.ivVis.setOnClickListener(v -> {
+            int pos = holder.getBindingAdapterPosition();
+            if (pos == RecyclerView.NO_POSITION || hiddenButtons == null) return;
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            if (hiddenButtons.contains(id)) {
+                hiddenButtons.remove(id);
+            } else {
+                hiddenButtons.add(id);
+            }
+            notifyItemChanged(pos);
+            if (listener != null) {
+                listener.onOrderChanged();
+            }
+        });
 
         boolean selected = (position == selectedPosition);
         holder.card.setStrokeColor(ContextCompat.getColor(
@@ -142,6 +169,8 @@ public class ButtonSlotAdapter extends RecyclerView.Adapter<ButtonSlotAdapter.VH
             case PadSizePrefs.BTN_BACK: return R.drawable.ic_back;
             case PadSizePrefs.BTN_HOME: return R.drawable.ic_home;
             case PadSizePrefs.BTN_SEARCH: return R.drawable.ic_search;
+            case PadSizePrefs.BTN_MIC: return R.drawable.ic_mic;
+            case PadSizePrefs.BTN_KEYBOARD: return R.drawable.ic_keyboard;
             case PadSizePrefs.BTN_POWER: return R.drawable.ic_power;
             case PadSizePrefs.BTN_REWIND: return R.drawable.ic_rewind;
             case PadSizePrefs.BTN_PLAY_PAUSE: return R.drawable.ic_play_pause;
@@ -157,6 +186,8 @@ public class ButtonSlotAdapter extends RecyclerView.Adapter<ButtonSlotAdapter.VH
             case PadSizePrefs.BTN_BACK: return R.string.slot_back;
             case PadSizePrefs.BTN_HOME: return R.string.slot_home;
             case PadSizePrefs.BTN_SEARCH: return R.string.slot_search;
+            case PadSizePrefs.BTN_MIC: return R.string.slot_mic;
+            case PadSizePrefs.BTN_KEYBOARD: return R.string.slot_keyboard;
             case PadSizePrefs.BTN_POWER: return R.string.slot_power;
             case PadSizePrefs.BTN_REWIND: return R.string.slot_rewind;
             case PadSizePrefs.BTN_PLAY_PAUSE: return R.string.slot_play_pause;
@@ -169,6 +200,7 @@ public class ButtonSlotAdapter extends RecyclerView.Adapter<ButtonSlotAdapter.VH
 
     static final class VH extends RecyclerView.ViewHolder {
         final MaterialCardView card;
+        final ImageView ivVis;
         final ImageView ivDrag;
         final ImageView ivIcon;
         final TextView tvLabel;
@@ -176,6 +208,7 @@ public class ButtonSlotAdapter extends RecyclerView.Adapter<ButtonSlotAdapter.VH
         VH(@NonNull View itemView) {
             super(itemView);
             card = itemView.findViewById(R.id.cardButtonSlot);
+            ivVis = itemView.findViewById(R.id.ivSlotVis);
             ivDrag = itemView.findViewById(R.id.ivSlotDrag);
             ivIcon = itemView.findViewById(R.id.ivSlotIcon);
             tvLabel = itemView.findViewById(R.id.tvSlotLabel);

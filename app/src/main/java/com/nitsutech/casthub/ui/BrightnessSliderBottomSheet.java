@@ -127,6 +127,11 @@ public class BrightnessSliderBottomSheet extends BottomSheetDialogFragment {
 
         btnDimmerToggle.setOnClickListener(v -> runOmniAction("toggle_dimmer"));
         btnCycle.setOnClickListener(v -> runOmniAction("cycle_brightness"));
+        btnCycle.setOnLongClickListener(v -> {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            runOmniAction("cycle_brightness_reverse");
+            return true;
+        });
         btnBlueLightToggle.setOnClickListener(v -> runOmniAction("toggle_blue_light"));
         btnGrayscale.setOnClickListener(v -> runOmniAction("toggle_grayscale"));
         view.findViewById(R.id.btnPhoneScreenOff).setOnClickListener(v -> runOmniAction("black_screen"));
@@ -177,7 +182,15 @@ public class BrightnessSliderBottomSheet extends BottomSheetDialogFragment {
         String host = tv.getEffectiveOmniTvHost();
         int port = tv.getOmnitvPort();
         String token = tv.getOmnitvToken();
-        tvStatus.setText(getString(R.string.omnitv_status_connecting, host, port));
+        OmniTvClient.OmniState cached = app.getOmniTvClient().getRecentState(host, port, 45_000L);
+        if (cached != null && !omniReachable) {
+            omniState = cached;
+            omniReachable = true;
+            tvStatus.setText(getString(R.string.omnitv_status_connected, host, port));
+            renderState();
+        } else if (!omniReachable) {
+            tvStatus.setText(getString(R.string.omnitv_status_connecting, host, port));
+        }
 
         executor.execute(() -> {
             try {
@@ -198,8 +211,14 @@ public class BrightnessSliderBottomSheet extends BottomSheetDialogFragment {
             } catch (Exception e) {
                 mainHandler.post(() -> {
                     if (!isAdded()) return;
-                    omniReachable = false;
-                    tvStatus.setText(getString(R.string.omnitv_status_unreachable, host, port));
+                    if (!omniReachable) {
+                        tvStatus.setText(getString(R.string.omnitv_status_unreachable, host, port));
+                        mainHandler.postDelayed(() -> {
+                            if (isAdded() && !omniReachable) {
+                                refreshState();
+                            }
+                        }, 1600L);
+                    }
                 });
             }
         });

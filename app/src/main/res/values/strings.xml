@@ -171,6 +171,8 @@
     <string name="wear_preview_bezel_hint">Bezel: Vol - / +</string>
     <string name="wear_preview_media_sample">YouTube • Live Preview</string>
     <string name="wear_section_pad_mode">Default Watch Control Mode</string>
+    <string name="wear_label_touchpad_width">Touchpad width</string>
+    <string name="wear_hint_touchpad_width">Narrower touchpad leaves side space to swipe between watch spheres</string>
     <string name="wear_toggle_rotary_volume">Rotary Bezel Controls TV Volume</string>
     <string name="wear_section_pages">Watch Pages Order &amp; Visibility</string>
     <string name="wear_section_buttons">Watch Buttons (Top 4 appear around D-Pad)</string>
@@ -763,6 +765,13 @@
     <string name="yt_subs_msg_enabled">Captions set: %1$s</string>
     <string name="yt_subs_msg_disabled">Captions turned off</string>
     <string name="yt_subs_err_generic">Could not update captions: %1$s</string>
+    <string name="voice_mic_permission_required">Allow microphone permission to use TV voice</string>
+    <string name="voice_mic_not_supported">TV did not start voice input</string>
+    <string name="voice_mic_unavailable">Microphone unavailable</string>
+    <string name="slot_mic">Mic</string>
+    <string name="slot_keyboard">Text</string>
+    <string name="btn_mic">Voice mic</string>
+    <string name="ime_voice_dictate">Dictate text</string>
     <string name="omnitv_cfg_dictation_section">Voice Dictation</string>
     <string name="omnitv_cfg_dictation_review">Review before inserting</string>
     <string name="omnitv_cfg_dictation_language">Dictation language</string>

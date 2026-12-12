@@ -36,6 +36,8 @@ public final class RemoteMessages {
     public static final int KEYCODE_VOLUME_DOWN = 25;
     public static final int KEYCODE_POWER = 26;
     public static final int KEYCODE_C = 31;
+    public static final int KEYCODE_ENTER = 66;
+    public static final int KEYCODE_DEL = 67;
     public static final int KEYCODE_SEARCH = 84;
     public static final int KEYCODE_MEDIA_PLAY_PAUSE = 85;
     public static final int KEYCODE_MEDIA_STOP = 86;
@@ -56,6 +58,29 @@ public final class RemoteMessages {
     public static final int KEYCODE_MENU = 82;
     public static final int KEYCODE_SLEEP = 223;
     public static final int KEYCODE_WAKEUP = 224;
+
+    /**
+     * Maps basic lowercase ASCII characters and common punctuation to Android KeyEvent keycodes.
+     * Returns 0 when the character requires IME text injection (uppercase, accents, symbols).
+     */
+    public static int keyCodeForChar(char c) {
+        char lower = Character.toLowerCase(c);
+        if (lower >= 'a' && lower <= 'z') {
+            return 29 + (lower - 'a');
+        }
+        if (c >= '0' && c <= '9') {
+            return 7 + (c - '0');
+        }
+        switch (c) {
+            case ' ': return 62;
+            case ',': return 55;
+            case '.': return 56;
+            case '-': return 69;
+            case '/': return 76;
+            case '@': return 77;
+            default: return 0;
+        }
+    }
 
     public static final class DeviceInfo {
         public String model = "";
@@ -241,6 +266,98 @@ public final class RemoteMessages {
         }
     }
 
+    public static final class RemoteVoiceBegin {
+        public int sessionId;
+        public String packageName = "";
+
+        public byte[] encode() {
+            ProtoWriter w = new ProtoWriter();
+            w.writeInt32(1, sessionId);
+            if (packageName != null && !packageName.isEmpty()) {
+                w.writeString(2, packageName);
+            }
+            return w.toByteArray();
+        }
+
+        public static RemoteVoiceBegin decode(byte[] bytes) throws IOException {
+            ProtoReader r = new ProtoReader(bytes);
+            RemoteVoiceBegin msg = new RemoteVoiceBegin();
+            int tag;
+            while ((tag = r.readTag()) != 0) {
+                switch (ProtoReader.getFieldNumber(tag)) {
+                    case 1:
+                        msg.sessionId = r.readInt32();
+                        break;
+                    case 2:
+                        msg.packageName = r.readString();
+                        break;
+                    default:
+                        r.skipField(tag);
+                        break;
+                }
+            }
+            return msg;
+        }
+    }
+
+    public static final class RemoteVoicePayload {
+        public int sessionId;
+        public byte[] samples;
+
+        public byte[] encode() {
+            ProtoWriter w = new ProtoWriter();
+            w.writeInt32(1, sessionId);
+            if (samples != null && samples.length > 0) {
+                w.writeBytes(2, samples);
+            }
+            return w.toByteArray();
+        }
+
+        public static RemoteVoicePayload decode(byte[] bytes) throws IOException {
+            ProtoReader r = new ProtoReader(bytes);
+            RemoteVoicePayload msg = new RemoteVoicePayload();
+            int tag;
+            while ((tag = r.readTag()) != 0) {
+                switch (ProtoReader.getFieldNumber(tag)) {
+                    case 1:
+                        msg.sessionId = r.readInt32();
+                        break;
+                    case 2:
+                        msg.samples = r.readBytes();
+                        break;
+                    default:
+                        r.skipField(tag);
+                        break;
+                }
+            }
+            return msg;
+        }
+    }
+
+    public static final class RemoteVoiceEnd {
+        public int sessionId;
+
+        public byte[] encode() {
+            ProtoWriter w = new ProtoWriter();
+            w.writeInt32(1, sessionId);
+            return w.toByteArray();
+        }
+
+        public static RemoteVoiceEnd decode(byte[] bytes) throws IOException {
+            ProtoReader r = new ProtoReader(bytes);
+            RemoteVoiceEnd msg = new RemoteVoiceEnd();
+            int tag;
+            while ((tag = r.readTag()) != 0) {
+                if (ProtoReader.getFieldNumber(tag) == 1) {
+                    msg.sessionId = r.readInt32();
+                } else {
+                    r.skipField(tag);
+                }
+            }
+            return msg;
+        }
+    }
+
     public static final class RemoteMessage {
         public RemoteConfigure remoteConfigure;
 
@@ -266,6 +383,9 @@ public final class RemoteMessages {
         public boolean hasImeBatchEdit;
         public int batchImeCounter;
         public int batchFieldCounter;
+        public int batchStart = -1;
+        public int batchEnd = -1;
+        public int batchAction = -1;
         public String batchText;
 
         public boolean hasImeShowRequest;
@@ -278,6 +398,10 @@ public final class RemoteMessages {
 
         public boolean hasAppLinkLaunch;
         public String appLink;
+
+        public RemoteVoiceBegin remoteVoiceBegin;
+        public RemoteVoicePayload remoteVoicePayload;
+        public RemoteVoiceEnd remoteVoiceEnd;
 
         public static RemoteMessage configure(int code1, DeviceInfo deviceInfo) {
             RemoteMessage m = new RemoteMessage();
@@ -318,10 +442,53 @@ public final class RemoteMessages {
             return m;
         }
 
+        public static RemoteMessage imeBatchEditReplace(
+                int imeCounter, int fieldCounter, int start, int end, String text) {
+            RemoteMessage m = new RemoteMessage();
+            m.hasImeBatchEdit = true;
+            m.batchImeCounter = imeCounter;
+            m.batchFieldCounter = fieldCounter;
+            m.batchStart = start;
+            m.batchEnd = end;
+            m.batchText = text;
+            return m;
+        }
+
+        public static RemoteMessage imeBatchEditAction(int imeCounter, int fieldCounter, int action) {
+            RemoteMessage m = new RemoteMessage();
+            m.hasImeBatchEdit = true;
+            m.batchImeCounter = imeCounter;
+            m.batchFieldCounter = fieldCounter;
+            m.batchAction = action;
+            return m;
+        }
+
         public static RemoteMessage launchAppLink(String appLink) {
             RemoteMessage m = new RemoteMessage();
             m.hasAppLinkLaunch = true;
             m.appLink = appLink;
+            return m;
+        }
+
+        public static RemoteMessage voiceBegin(int sessionId) {
+            RemoteMessage m = new RemoteMessage();
+            m.remoteVoiceBegin = new RemoteVoiceBegin();
+            m.remoteVoiceBegin.sessionId = sessionId;
+            return m;
+        }
+
+        public static RemoteMessage voicePayload(int sessionId, byte[] samples) {
+            RemoteMessage m = new RemoteMessage();
+            m.remoteVoicePayload = new RemoteVoicePayload();
+            m.remoteVoicePayload.sessionId = sessionId;
+            m.remoteVoicePayload.samples = samples;
+            return m;
+        }
+
+        public static RemoteMessage voiceEnd(int sessionId) {
+            RemoteMessage m = new RemoteMessage();
+            m.remoteVoiceEnd = new RemoteVoiceEnd();
+            m.remoteVoiceEnd.sessionId = sessionId;
             return m;
         }
 
@@ -353,16 +520,23 @@ public final class RemoteMessages {
                 w.writeMessage(10, ki);
             }
             if (hasImeBatchEdit) {
-                ProtoWriter imeObj = new ProtoWriter();
-                String val = batchText != null ? batchText : "";
-                if (!val.isEmpty()) {
-                    imeObj.writeInt32(1, val.length());
-                    imeObj.writeInt32(2, val.length());
-                    imeObj.writeString(3, val);
-                }
                 ProtoWriter editInfo = new ProtoWriter();
-                editInfo.writeInt32(1, 1);
-                editInfo.writeMessage(2, imeObj);
+                if (batchAction >= 0) {
+                    ProtoWriter action = new ProtoWriter();
+                    action.writeInt32(1, batchAction);
+                    editInfo.writeInt32(1, 5);
+                    editInfo.writeMessage(2, action);
+                } else {
+                    ProtoWriter imeObj = new ProtoWriter();
+                    String val = batchText != null ? batchText : "";
+                    int startIdx = batchStart >= 0 ? batchStart : val.length();
+                    int endIdx = batchEnd >= 0 ? batchEnd : val.length();
+                    imeObj.writeInt32(1, startIdx);
+                    imeObj.writeInt32(2, endIdx);
+                    imeObj.writeString(3, val);
+                    editInfo.writeInt32(1, 1);
+                    editInfo.writeMessage(2, imeObj);
+                }
 
                 ProtoWriter batch = new ProtoWriter();
                 if (batchImeCounter != 0) batch.writeInt32(1, batchImeCounter);
@@ -381,6 +555,15 @@ public final class RemoteMessages {
                     launch.writeString(1, appLink);
                 }
                 w.writeMessage(90, launch);
+            }
+            if (remoteVoiceBegin != null) {
+                w.writeBytes(30, remoteVoiceBegin.encode());
+            }
+            if (remoteVoicePayload != null) {
+                w.writeBytes(31, remoteVoicePayload.encode());
+            }
+            if (remoteVoiceEnd != null) {
+                w.writeBytes(32, remoteVoiceEnd.encode());
             }
             return w.toByteArray();
         }
@@ -424,6 +607,15 @@ public final class RemoteMessages {
                     case 22:
                         m.hasImeShowRequest = true;
                         decodeShowRequest(r.readBytes(), m);
+                        break;
+                    case 30:
+                        m.remoteVoiceBegin = RemoteVoiceBegin.decode(r.readBytes());
+                        break;
+                    case 31:
+                        m.remoteVoicePayload = RemoteVoicePayload.decode(r.readBytes());
+                        break;
+                    case 32:
+                        m.remoteVoiceEnd = RemoteVoiceEnd.decode(r.readBytes());
                         break;
                     case 40:
                         m.hasRemoteStart = true;

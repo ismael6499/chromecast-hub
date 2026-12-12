@@ -9,7 +9,6 @@ import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -24,12 +23,15 @@ public final class YoutubeQueueCache {
     private static final String KEY_LAST_LOUNGE_MS_PREFIX = "lounge_ms_";
     private static final String KEY_YT_BROKEN_PREFIX = "yt_broken_";
     private static final String KEY_ST_SCREEN_PREFIX = "st_screen_";
-    private static final long TOAST_SUPPRESSION_MS = 15L * 60L * 1000L;
+    private static final long TOAST_SUPPRESSION_MS = 4L * 60L * 60L * 1000L;
+    private static final int NON_YT_STRIKES_TO_BREAK = 2;
 
     private static final Gson GSON = new Gson();
     private static final Map<String, CachedQueue> MEMORY_QUEUES = new ConcurrentHashMap<>();
     private static final Map<String, Long> LAST_LOUNGE_MS = new ConcurrentHashMap<>();
     private static final Map<String, Boolean> YT_SESSION_BROKEN = new ConcurrentHashMap<>();
+    private static final Map<String, Integer> NON_YT_STRIKES = new ConcurrentHashMap<>();
+    private static final Map<String, YoutubeQueueClient.LoungeSession> ACTIVE_SESSIONS = new ConcurrentHashMap<>();
 
     public static final class CachedQueue {
         public String playlistTitle = "";
@@ -87,12 +89,34 @@ public final class YoutubeQueueCache {
         long now = System.currentTimeMillis();
         LAST_LOUNGE_MS.put(tvId, now);
         YT_SESSION_BROKEN.put(tvId, false);
+        NON_YT_STRIKES.remove(tvId);
         if (ctx != null) {
             prefs(ctx).edit()
                     .putLong(KEY_LAST_LOUNGE_MS_PREFIX + tvId, now)
                     .putBoolean(KEY_YT_BROKEN_PREFIX + tvId, false)
                     .apply();
         }
+    }
+
+    public static void saveActiveSession(String tvId, YoutubeQueueClient.LoungeSession session) {
+        if (tvId == null || tvId.isEmpty() || session == null) return;
+        ACTIVE_SESSIONS.put(tvId, session);
+    }
+
+    public static YoutubeQueueClient.LoungeSession getActiveSession(String tvId) {
+        if (tvId == null || tvId.isEmpty()) return null;
+        return ACTIVE_SESSIONS.get(tvId);
+    }
+
+    public static void clearActiveSession(String tvId) {
+        if (tvId == null || tvId.isEmpty()) return;
+        ACTIVE_SESSIONS.remove(tvId);
+    }
+
+    public static boolean hasActiveSession(String tvId) {
+        YoutubeQueueClient.LoungeSession s = getActiveSession(tvId);
+        return s != null && s.sid != null && !s.sid.isEmpty()
+                && s.gsessionId != null && !s.gsessionId.isEmpty();
     }
 
     public static String cacheKey(String tvId, boolean smartTube) {
@@ -114,16 +138,50 @@ public final class YoutubeQueueCache {
         if (tvId == null || tvId.isEmpty() || foregroundPackage == null || foregroundPackage.isEmpty()) {
             return;
         }
-        boolean ytOrSt = "com.google.android.youtube.tv".equals(foregroundPackage)
-                || foregroundPackage.contains("smarttube")
-                || foregroundPackage.contains("teamsmart.videomanager");
-        if (!ytOrSt) {
+        if (!YoutubeQueueClient.isYoutubeOrSmartTubePackage(foregroundPackage)) {
+            markYoutubeSessionBroken(ctx, tvId);
+        } else {
+            NON_YT_STRIKES.remove(tvId);
+        }
+    }
+
+    public static void onCompanionPackagesObserved(
+            Context ctx,
+            String tvId,
+            String foregroundPackage,
+            String mediaPackage) {
+        if (tvId == null || tvId.isEmpty()) return;
+        if (YoutubeQueueClient.isYoutubeOrSmartTubePackage(foregroundPackage)
+                || YoutubeQueueClient.isYoutubeOrSmartTubePackage(mediaPackage)) {
+            NON_YT_STRIKES.remove(tvId);
+            return;
+        }
+        if ((foregroundPackage == null || foregroundPackage.isEmpty())
+                && (mediaPackage == null || mediaPackage.isEmpty())) {
+            return;
+        }
+        if (isTransientOverlayPackage(foregroundPackage)
+                && (mediaPackage == null || mediaPackage.isEmpty())) {
+            return;
+        }
+        int strikes = NON_YT_STRIKES.getOrDefault(tvId, 0) + 1;
+        NON_YT_STRIKES.put(tvId, strikes);
+        if (strikes >= NON_YT_STRIKES_TO_BREAK) {
             markYoutubeSessionBroken(ctx, tvId);
         }
     }
 
+    private static boolean isTransientOverlayPackage(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return false;
+        return pkg.contains("omnitv")
+                || pkg.contains("casthub")
+                || "com.android.systemui".equals(pkg)
+                || "com.google.android.backdrop".equals(pkg);
+    }
+
     public static void markYoutubeSessionBroken(Context ctx, String tvId) {
         if (tvId == null || tvId.isEmpty()) return;
+        ACTIVE_SESSIONS.remove(tvId);
         Boolean prev = YT_SESSION_BROKEN.get(tvId);
         if (Boolean.TRUE.equals(prev)) return;
         YT_SESSION_BROKEN.put(tvId, true);
@@ -163,51 +221,11 @@ public final class YoutubeQueueCache {
             List<YoutubeQueueClient.QueueItem> items,
             String playingTitle,
             String playingChannel) {
-        if (items == null || items.isEmpty()) return -1;
-        String normTarget = normalizeForMatch(playingTitle);
-        if (normTarget.isEmpty()) return -1;
-        String normChannel = normalizeForMatch(playingChannel);
-
-        int exactMatch = -1;
-        for (int i = 0; i < items.size(); i++) {
-            String normItem = normalizeForMatch(items.get(i).title);
-            if (normItem.equals(normTarget)) {
-                if (exactMatch < 0) {
-                    exactMatch = i;
-                } else if (!normChannel.isEmpty()
-                        && normalizeForMatch(items.get(i).channel).contains(normChannel)) {
-                    exactMatch = i;
-                }
-            }
-        }
-
-        int matched = exactMatch;
-        if (matched < 0 && normTarget.length() >= 10) {
-            for (int i = 0; i < items.size(); i++) {
-                String normItem = normalizeForMatch(items.get(i).title);
-                if (normItem.length() >= 10
-                        && (normItem.startsWith(normTarget) || normTarget.startsWith(normItem))) {
-                    matched = i;
-                    break;
-                }
-            }
-        }
-
-        if (matched >= 0) {
-            for (int i = 0; i < items.size(); i++) {
-                items.get(i).current = (i == matched);
-            }
-        }
-        return matched;
+        return YoutubeQueueClient.matchAndMarkCurrent(items, playingTitle, playingChannel);
     }
 
     public static String normalizeForMatch(String text) {
-        if (text == null) return "";
-        String t = text.trim().toLowerCase(Locale.ROOT);
-        while (t.endsWith("...") || t.endsWith("\u2026")) {
-            t = t.endsWith("...") ? t.substring(0, t.length() - 3).trim() : t.substring(0, t.length() - 1).trim();
-        }
-        return t.replaceAll("\\s+", " ");
+        return YoutubeQueueClient.normalizeForMatch(text);
     }
 
     private static CachedQueue copy(CachedQueue src) {

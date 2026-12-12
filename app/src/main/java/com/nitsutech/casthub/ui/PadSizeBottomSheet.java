@@ -128,7 +128,7 @@ public class PadSizeBottomSheet extends BottomSheetDialogFragment {
         MaterialButton btnReset = view.findViewById(R.id.btnResetPadSizes);
 
         rvButtons.setLayoutManager(new GridLayoutManager(requireContext(), 4));
-        buttonAdapter = new ButtonSlotAdapter(config.buttonOrder, new ButtonSlotAdapter.Listener() {
+        buttonAdapter = new ButtonSlotAdapter(config.buttonOrder, config.hiddenButtons, new ButtonSlotAdapter.Listener() {
             @Override
             public void onOrderChanged() {
                 saveAndNotify();
@@ -247,7 +247,7 @@ public class PadSizeBottomSheet extends BottomSheetDialogFragment {
                 config.dpadWidthPercent = PadSizePrefs.DEFAULT_WIDTH_PERCENT;
             } else {
                 config.volumeOnRight = false;
-                buttonAdapter.setItems(PadSizePrefs.defaultButtonOrder());
+                buttonAdapter.setItems(PadSizePrefs.defaultButtonOrder(), PadSizePrefs.defaultHiddenButtons());
             }
             bindControlsFromConfig();
             saveAndNotify();

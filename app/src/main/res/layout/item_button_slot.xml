@@ -16,6 +16,16 @@
         android:padding="4dp">
 
         <ImageView
+            android:id="@+id/ivSlotVis"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_gravity="top|start"
+            android:padding="2dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_remove"
+            app:tint="@color/ch_text_secondary" />
+
+        <ImageView
             android:id="@+id/ivSlotDrag"
             android:layout_width="14dp"
             android:layout_height="14dp"

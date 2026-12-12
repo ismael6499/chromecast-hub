@@ -180,4 +180,86 @@ public class YoutubeQueueClientTest {
         assertEquals("en", tracks.get(1).languageCode);
         assertEquals("English (auto)", tracks.get(1).label);
     }
+
+    @Test
+    public void parsesLockupViewModelSecondaryResultsInsideItemSection() {
+        String html = "<html><script>var ytInitialData = {"
+                + "\"contents\":{\"twoColumnWatchNextResults\":{\"secondaryResults\":{\"secondaryResults\":{\"results\":["
+                + "{\"itemSectionRenderer\":{\"contents\":["
+                + "  {\"lockupViewModel\":{"
+                + "    \"contentId\":\"vidLock1\","
+                + "    \"contentType\":\"LOCKUP_CONTENT_TYPE_VIDEO\","
+                + "    \"contentImage\":{\"thumbnailViewModel\":{\"image\":{\"sources\":[{\"url\":\"https://i.ytimg.com/vi/vidLock1/hqdefault.jpg\"}]},\"overlays\":[{\"thumbnailBottomOverlayViewModel\":{\"badges\":[{\"thumbnailBadgeViewModel\":{\"text\":\"12:34\"}}]}}]}},"
+                + "    \"metadata\":{\"lockupMetadataViewModel\":{\"title\":{\"content\":\"Symphony No. 7\"},\"metadata\":{\"contentMetadataViewModel\":{\"metadataRows\":[{\"metadataParts\":[{\"text\":{\"content\":\"Classic FM\"}}]}]}}}},"
+                + "    \"rendererContext\":{\"commandContext\":{\"onTap\":{\"innertubeCommand\":{\"watchEndpoint\":{\"videoId\":\"vidLock1\"}}}}}"
+                + "  }},"
+                + "  {\"lockupViewModel\":{"
+                + "    \"contentId\":\"RDmix1\","
+                + "    \"contentType\":\"LOCKUP_CONTENT_TYPE_PLAYLIST\","
+                + "    \"metadata\":{\"lockupMetadataViewModel\":{\"title\":{\"content\":\"Mix\"}}}"
+                + "  }}"
+                + "]}}"
+                + "]}}}}};</script></html>";
+
+        String extracted = YoutubeQueueClient.extractYtInitialDataJson(html);
+        assertNotNull(extracted);
+        YoutubeQueueClient.QueueSnapshot snap = YoutubeQueueClient.parseYtInitialData(extracted, "currVid");
+        assertTrue(snap.upNextRecommendations);
+        assertEquals(1, snap.items.size());
+        assertEquals("vidLock1", snap.items.get(0).videoId);
+        assertEquals("Symphony No. 7", snap.items.get(0).title);
+        assertEquals("Classic FM", snap.items.get(0).channel);
+        assertEquals("12:34", snap.items.get(0).duration);
+        assertEquals("https://i.ytimg.com/vi/vidLock1/hqdefault.jpg", snap.items.get(0).thumbnailUrl);
+    }
+
+    @Test
+    public void preservesNowPlayingVideoAndTimeWhenPlaylistModifiedFollows() {
+        YoutubeQueueClient.LoungeSession session = new YoutubeQueueClient.LoungeSession();
+        String raw = "[[3,[\"nowPlaying\",{\"videoId\":\"vidActive\",\"listId\":\"RQ999\",\"currentTime\":\"84.6\"}]]]\n"
+                + "[[4,[\"playlistModified\",{\"listId\":\"RQ999\",\"firstVideoId\":\"vidFirst\",\"videoIds\":\"vidFirst,vidActive,vidThird\",\"currentIndex\":\"1\"}]]]\n";
+
+        YoutubeQueueClient.applyLoungeChunks(session, raw);
+        assertTrue(session.hasNowPlayingEvent);
+        assertEquals("vidActive", session.currentVideoId);
+        assertEquals("RQ999", session.listId);
+        assertEquals("vidFirst,vidActive,vidThird", session.videoIds);
+        assertEquals(1, session.currentIndex);
+        assertEquals(84.6, session.currentTimeSec, 0.01);
+    }
+
+    @Test
+    public void buildsReorderPlaylistBodyAndDynamicSetPlaylistBody() {
+        YoutubeQueueClient.LoungeSession session = new YoutubeQueueClient.LoungeSession();
+        session.listId = "RD123";
+        session.currentVideoId = "v2";
+        session.currentTimeSec = 42.3;
+
+        java.util.List<YoutubeQueueClient.QueueItem> reordered = new java.util.ArrayList<>();
+        YoutubeQueueClient.QueueItem a = new YoutubeQueueClient.QueueItem();
+        a.videoId = "v1";
+        YoutubeQueueClient.QueueItem b = new YoutubeQueueClient.QueueItem();
+        b.videoId = "v2";
+        b.current = true;
+        reordered.add(a);
+        reordered.add(b);
+
+        String reorderBody = YoutubeQueueClient.buildReorderPlaylistBody(session, reordered);
+        assertTrue(reorderBody.contains("req0__sc=setPlaylist"));
+        assertTrue(reorderBody.contains("req0_videoId=v2"));
+        assertTrue(reorderBody.contains("req0_currentIndex=1"));
+        assertTrue(reorderBody.contains("req0_currentTime=42"));
+        assertTrue(reorderBody.contains("req0_videoIds=v1%2Cv2"));
+        assertFalse(reorderBody.contains("req0_listId="));
+
+        YoutubeQueueClient.LoungeSession dynSession = new YoutubeQueueClient.LoungeSession();
+        dynSession.listId = "RQabc";
+        dynSession.videoIds = "v1,v2,v3";
+        YoutubeQueueClient.QueueItem target = new YoutubeQueueClient.QueueItem();
+        target.videoId = "v3";
+        target.index = 2;
+        String dynBody = YoutubeQueueClient.buildSetPlaylistBody(dynSession, target);
+        assertTrue(dynBody.contains("req0_videoIds=v1%2Cv2%2Cv3"));
+        assertTrue(dynBody.contains("req0_listId=RQabc"));
+    }
 }
