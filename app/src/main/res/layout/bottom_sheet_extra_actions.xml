@@ -51,6 +51,19 @@
                     android:text="@string/omnitv_status_not_linked"
                     android:textColor="@color/ch_primary"
                     android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/tvOmniCancelQueued"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:text="@string/omnitv_cancel_queued"
+                    android:textColor="@color/ch_status_offline"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <com.google.android.material.button.MaterialButton

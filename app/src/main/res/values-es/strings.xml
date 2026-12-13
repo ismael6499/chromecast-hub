@@ -238,6 +238,8 @@
     <string name="omnitv_status_connected">OmniTV conectado · %1$s:%2$d</string>
     <string name="omnitv_status_auth_error">Token OmniTV rechazado (401) — tocá para corregir</string>
     <string name="omnitv_status_unreachable">OmniTV no responde en %1$s:%2$d</string>
+    <string name="omnitv_cancel_queued">En cola (%1$d) · Cancelar todo</string>
+    <string name="omnitv_queued_cleared">Acciones OmniTV en cola canceladas</string>
     <string name="cd_omnitv_link">Vincular token de OmniTV</string>
     <string name="cd_omnitv_config">Configurar ajustes de OmniTV</string>
     <string name="action_edit">Editar</string>

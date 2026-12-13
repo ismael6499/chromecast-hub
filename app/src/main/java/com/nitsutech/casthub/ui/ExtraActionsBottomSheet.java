@@ -72,6 +72,7 @@ public class ExtraActionsBottomSheet extends BottomSheetDialogFragment {
     private Listener listener;
 
     private TextView tvOmniStatusSummary;
+    private TextView tvOmniCancelQueued;
     private MaterialButton btnOmniTvLink;
     private MaterialButton btnOmniTvConfig;
     private MaterialButton btnEditToggle;
@@ -135,6 +136,7 @@ public class ExtraActionsBottomSheet extends BottomSheetDialogFragment {
         config = ExtraActionsPrefs.load(requireContext());
 
         tvOmniStatusSummary = view.findViewById(R.id.tvOmniStatusSummary);
+        tvOmniCancelQueued = view.findViewById(R.id.tvOmniCancelQueued);
         btnOmniTvLink = view.findViewById(R.id.btnOmniTvLink);
         btnOmniTvConfig = view.findViewById(R.id.btnOmniTvConfig);
         btnEditToggle = view.findViewById(R.id.btnExtraEditToggle);
@@ -210,6 +212,18 @@ public class ExtraActionsBottomSheet extends BottomSheetDialogFragment {
                 openLink.onClick(v);
             }
         });
+        if (tvOmniCancelQueued != null) {
+            tvOmniCancelQueued.setOnClickListener(v -> {
+                if (tvId == null || tvId.isEmpty()) return;
+                app.getOmniTvClient().clearPendingActions(requireContext(), tvId);
+                updatePendingQueueBadge();
+                if (tv != null) {
+                    com.nitsutech.casthub.wear.WearDataSyncManager.pushLiveStateToWatch(
+                            requireContext(), tv, app.getSessionPool().getState(tvId), null, omniState);
+                }
+                Toast.makeText(requireContext(), R.string.omnitv_queued_cleared, Toast.LENGTH_SHORT).show();
+            });
+        }
         btnOmniTvLink.setOnClickListener(openLink);
 
         btnOmniTvConfig.setOnClickListener(v -> openOmniConfig(OmniTvConfigBottomSheet.TAB_BRIGHTNESS));
@@ -498,8 +512,22 @@ public class ExtraActionsBottomSheet extends BottomSheetDialogFragment {
         });
     }
 
+    private void updatePendingQueueBadge() {
+        if (!isAdded() || tvOmniCancelQueued == null) return;
+        int count = (tvId != null && !tvId.isEmpty())
+                ? app.getOmniTvClient().getPendingCount(requireContext(), tvId)
+                : 0;
+        if (count > 0) {
+            tvOmniCancelQueued.setVisibility(View.VISIBLE);
+            tvOmniCancelQueued.setText(getString(R.string.omnitv_cancel_queued, count));
+        } else {
+            tvOmniCancelQueued.setVisibility(View.GONE);
+        }
+    }
+
     private void renderOmniStateUi() {
         if (!isAdded()) return;
+        updatePendingQueueBadge();
         boolean showCard = omniReachable
                 && (config.showBrightnessSlider || config.showBlueLightSlider || config.showAiQuickBar);
         cardOmniLive.setVisibility(showCard ? View.VISIBLE : View.GONE);

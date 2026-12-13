@@ -325,8 +325,14 @@ public class PhoneWearListenerService extends WearableListenerService {
                         pending.kind = "ACTION";
                         pending.action = omniAct;
                         omni.enqueuePendingAction(this, target.getId(), pending);
+                        pushActiveStatus(app);
                     }
                 }
+                break;
+            }
+            case "OMNITV_CLEAR_PENDING": {
+                app.getOmniTvClient().clearPendingActions(this, target.getId());
+                pushActiveStatus(app);
                 break;
             }
             case "OMNITV_BRIGHTNESS": {
@@ -355,6 +361,7 @@ public class PhoneWearListenerService extends WearableListenerService {
                         pending.mode = mode;
                         pending.showHud = showHud;
                         omni.enqueuePendingAction(this, target.getId(), pending);
+                        pushActiveStatus(app);
                     }
                 }
                 break;
@@ -377,6 +384,7 @@ public class PhoneWearListenerService extends WearableListenerService {
                         pending.kind = "SLEEP_TIMER";
                         pending.minutes = mins;
                         omni.enqueuePendingAction(this, target.getId(), pending);
+                        pushActiveStatus(app);
                     }
                 }
                 break;

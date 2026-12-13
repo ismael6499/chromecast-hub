@@ -120,7 +120,7 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         public void run() {
             app.getBridgeClient().refreshDirectStatusIfNoPhone();
             app.getBridgeClient().requestStateRefresh();
-            mainHandler.postDelayed(this, 8000L);
+            mainHandler.postDelayed(this, 3000L);
         }
     };
 
@@ -555,6 +555,11 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         int curWidthPct = app.getProfileStore().getWearLayoutConfig().getTouchpadWidthPercent();
         rows.add(new RowEntry(R.drawable.ic_touchpad, getString(R.string.action_touchpad_width, curWidthPct),
                 this::showWearTouchpadWidthDialog));
+        int pendingCount = app.getBridgeClient().getLiveState().pendingOmniCount;
+        if (pendingCount > 0) {
+            rows.add(new RowEntry(R.drawable.ic_stop, getString(R.string.omni_cancel_queued, pendingCount),
+                    this::cancelQueuedOmniActions));
+        }
         rows.add(new RowEntry(R.drawable.ic_play_pause, getString(R.string.action_pause_all),
                 () -> app.getBridgeClient().sendBatchKey(RemoteMessages.KEYCODE_MEDIA_PAUSE)));
         rows.add(new RowEntry(R.drawable.ic_apps, getString(R.string.wear_edit_shortcuts),
@@ -1365,8 +1370,20 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 app.getBridgeClient().requestOmniState(true);
             });
         }
+        TextView btnCancelQueue = root.findViewById(R.id.btnWearOmniCancelQueue);
+        if (btnCancelQueue != null) {
+            btnCancelQueue.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                cancelQueuedOmniActions();
+            });
+        }
         rebuildOmniButtonsInRoot(root);
         app.getBridgeClient().requestOmniState(false);
+    }
+
+    private void cancelQueuedOmniActions() {
+        app.getBridgeClient().clearPendingOmniActions();
+        Toast.makeText(this, R.string.omni_queued_cleared, Toast.LENGTH_SHORT).show();
     }
 
     private void rebuildOmniButtonsIfBound() {
@@ -1483,6 +1500,15 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 omniStatus.setBackgroundResource(R.drawable.bg_wear_pill_disconnected);
                 omniStatus.setTextColor(Color.parseColor("#9AA6B8"));
                 omniStatus.setText(R.string.omni_status_offline);
+            }
+        }
+        TextView btnCancelQueue = root.findViewById(R.id.btnWearOmniCancelQueue);
+        if (btnCancelQueue != null) {
+            if (st.pendingOmniCount > 0) {
+                btnCancelQueue.setVisibility(View.VISIBLE);
+                btnCancelQueue.setText(getString(R.string.omni_cancel_queued, st.pendingOmniCount));
+            } else {
+                btnCancelQueue.setVisibility(View.GONE);
             }
         }
         if (omniContainer == null) return;

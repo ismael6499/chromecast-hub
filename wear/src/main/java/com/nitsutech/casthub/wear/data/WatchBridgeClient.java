@@ -148,6 +148,7 @@ public final class WatchBridgeClient {
     private volatile List<Node> cachedVoiceNodes;
     private final Map<String, YoutubeQueueClient.LoungeSession> directQueueSessions = new ConcurrentHashMap<>();
     private volatile boolean phoneBridgeLastSeen;
+    private volatile int phonePendingOmniCount;
 
     public interface QueueCallback {
         void onResult(JsonObject result);
@@ -312,6 +313,7 @@ public final class WatchBridgeClient {
                 liveState.connectionState = parseConnectionState(getStr(obj, "connectionState"));
             }
             if (tvChanged) {
+                phonePendingOmniCount = 0;
                 liveState.volumeLevel = -1;
                 liveState.volumeMax = 0;
                 liveState.volumeMuted = false;
@@ -325,6 +327,9 @@ public final class WatchBridgeClient {
                 liveState.omniRemoteFinderSupported = false;
                 liveState.omniRemoteFinderRinging = false;
                 restoreCachedOmniState(nextTvId);
+            }
+            if (obj.has("omniPendingCount")) {
+                phonePendingOmniCount = Math.max(0, obj.get("omniPendingCount").getAsInt());
             }
             refreshPendingOmniCount(liveState.tvId);
             if (obj.has("volumeLevel")) liveState.volumeLevel = obj.get("volumeLevel").getAsInt();
@@ -1064,14 +1069,36 @@ public final class WatchBridgeClient {
         }
     }
 
+    public void clearPendingOmniActions() {
+        TvProfile active = store.getActiveOrFirstTv();
+        String tvId = active != null ? active.getId() : liveState.tvId;
+        if (tvId != null && !tvId.isEmpty()) {
+            synchronized (pendingOmniLock) {
+                savePendingOmniLocked(tvId, new ArrayList<>());
+            }
+        }
+        phonePendingOmniCount = 0;
+        liveState.pendingOmniCount = 0;
+        notifyLiveState();
+        if (tvId != null && !tvId.isEmpty()) {
+            JsonObject cmd = new JsonObject();
+            cmd.addProperty("type", "OMNITV_CLEAR_PENDING");
+            cmd.addProperty("tvId", tvId);
+            executor.execute(() -> sendToPhoneBridge(cmd));
+        }
+    }
+
     private void refreshPendingOmniCount(String tvId) {
         if (tvId == null || tvId.isEmpty()) {
-            liveState.pendingOmniCount = 0;
+            liveState.pendingOmniCount = phonePendingOmniCount;
             return;
         }
         synchronized (pendingOmniLock) {
             List<JsonObject> list = loadPendingOmniLocked(tvId);
-            liveState.pendingOmniCount = list.size();
+            int localCount = list.size();
+            if (tvId.equals(liveState.tvId)) {
+                liveState.pendingOmniCount = localCount + phonePendingOmniCount;
+            }
         }
     }
 

@@ -60,8 +60,8 @@ public final class OmniTvClient {
 
     private final Gson gson = new Gson();
     private final Map<String, CachedEntry> stateCache = new ConcurrentHashMap<>();
-    private final Map<String, List<PendingOmniAction>> pendingByTv = new ConcurrentHashMap<>();
-    private final Object pendingLock = new Object();
+    private static final Map<String, List<PendingOmniAction>> PENDING_BY_TV = new ConcurrentHashMap<>();
+    private static final Object PENDING_LOCK = new Object();
 
     public static final class OmniAuthException extends IOException {
         public OmniAuthException(String msg) {
@@ -246,7 +246,7 @@ public final class OmniTvClient {
         if (item.createdAtMs <= 0L) {
             item.createdAtMs = System.currentTimeMillis();
         }
-        synchronized (pendingLock) {
+        synchronized (PENDING_LOCK) {
             List<PendingOmniAction> list = loadPendingLocked(ctx, tvId);
             pruneExpiredLocked(list, System.currentTimeMillis());
             if ("BRIGHTNESS".equals(item.kind) || "SLEEP_TIMER".equals(item.kind)) {
@@ -265,15 +265,32 @@ public final class OmniTvClient {
     }
 
     public boolean hasPendingActions(Context ctx, String tvId) {
-        if (tvId == null || tvId.isEmpty()) return false;
-        synchronized (pendingLock) {
-            List<PendingOmniAction> list = loadPendingLocked(ctx, tvId);
+        return getPendingCount(ctx, tvId) > 0;
+    }
+
+    public int getPendingCount(Context ctx, String tvId) {
+        return getPendingCountStatic(ctx, tvId);
+    }
+
+    public static int getPendingCountStatic(Context ctx, String tvId) {
+        if (tvId == null || tvId.isEmpty()) return 0;
+        synchronized (PENDING_LOCK) {
+            List<PendingOmniAction> list = loadPendingLockedStatic(ctx, tvId, new Gson());
             int before = list.size();
             pruneExpiredLocked(list, System.currentTimeMillis());
             if (list.size() != before) {
-                savePendingLocked(ctx, tvId, list);
+                savePendingLockedStatic(ctx, tvId, list, new Gson());
             }
-            return !list.isEmpty();
+            return list.size();
+        }
+    }
+
+    public void clearPendingActions(Context ctx, String tvId) {
+        if (tvId == null || tvId.isEmpty()) return;
+        synchronized (PENDING_LOCK) {
+            List<PendingOmniAction> list = loadPendingLocked(ctx, tvId);
+            list.clear();
+            savePendingLocked(ctx, tvId, list);
         }
     }
 
@@ -285,7 +302,7 @@ public final class OmniTvClient {
             String token) {
         if (tvId == null || tvId.isEmpty() || token == null || token.isEmpty()) return null;
         List<PendingOmniAction> snapshot;
-        synchronized (pendingLock) {
+        synchronized (PENDING_LOCK) {
             List<PendingOmniAction> list = loadPendingLocked(ctx, tvId);
             pruneExpiredLocked(list, System.currentTimeMillis());
             if (list.isEmpty()) {
@@ -310,7 +327,7 @@ public final class OmniTvClient {
             } catch (OmniAuthException authEx) {
                 break;
             } catch (IOException ioEx) {
-                synchronized (pendingLock) {
+                synchronized (PENDING_LOCK) {
                     List<PendingOmniAction> current = loadPendingLocked(ctx, tvId);
                     List<PendingOmniAction> merged = new ArrayList<>();
                     long now = System.currentTimeMillis();
@@ -333,7 +350,11 @@ public final class OmniTvClient {
     }
 
     private List<PendingOmniAction> loadPendingLocked(Context ctx, String tvId) {
-        List<PendingOmniAction> mem = pendingByTv.get(tvId);
+        return loadPendingLockedStatic(ctx, tvId, gson);
+    }
+
+    private static List<PendingOmniAction> loadPendingLockedStatic(Context ctx, String tvId, Gson g) {
+        List<PendingOmniAction> mem = PENDING_BY_TV.get(tvId);
         if (mem != null) return mem;
         List<PendingOmniAction> loaded = new ArrayList<>();
         if (ctx != null) {
@@ -343,18 +364,22 @@ public final class OmniTvClient {
             if (raw != null && !raw.isEmpty()) {
                 try {
                     Type type = new TypeToken<List<PendingOmniAction>>() {}.getType();
-                    List<PendingOmniAction> parsed = gson.fromJson(raw, type);
+                    List<PendingOmniAction> parsed = g.fromJson(raw, type);
                     if (parsed != null) loaded.addAll(parsed);
                 } catch (Exception ignored) {
                 }
             }
         }
-        pendingByTv.put(tvId, loaded);
+        PENDING_BY_TV.put(tvId, loaded);
         return loaded;
     }
 
     private void savePendingLocked(Context ctx, String tvId, List<PendingOmniAction> list) {
-        pendingByTv.put(tvId, list);
+        savePendingLockedStatic(ctx, tvId, list, gson);
+    }
+
+    private static void savePendingLockedStatic(Context ctx, String tvId, List<PendingOmniAction> list, Gson g) {
+        PENDING_BY_TV.put(tvId, list);
         if (ctx != null) {
             SharedPreferences.Editor ed = ctx.getApplicationContext()
                     .getSharedPreferences(PREFS_PENDING_OMNI, Context.MODE_PRIVATE)
@@ -362,7 +387,7 @@ public final class OmniTvClient {
             if (list.isEmpty()) {
                 ed.remove("q_" + tvId);
             } else {
-                ed.putString("q_" + tvId, gson.toJson(list));
+                ed.putString("q_" + tvId, g.toJson(list));
             }
             ed.apply();
         }

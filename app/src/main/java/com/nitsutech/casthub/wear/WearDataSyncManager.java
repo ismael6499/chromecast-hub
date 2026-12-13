@@ -162,6 +162,8 @@ public final class WearDataSyncManager {
                     }
                 }
                 String tvKey = activeTv != null && activeTv.getId() != null ? activeTv.getId() : "";
+                obj.addProperty("omniPendingCount",
+                        !tvKey.isEmpty() ? OmniTvClient.getPendingCountStatic(appCtx, tvKey) : 0);
                 OmniTvClient.OmniState effectiveOmni = omniState;
                 if (effectiveOmni != null && !tvKey.isEmpty()) {
                     LAST_OMNI_BY_TV.put(tvKey, effectiveOmni);

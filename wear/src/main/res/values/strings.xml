@@ -106,6 +106,8 @@
     <string name="omni_status_via_phone">OmniTV · Ready</string>
     <string name="omni_status_queued">Queued (%1$d)</string>
     <string name="omni_queued_toast">Action saved — will send when TV connects</string>
+    <string name="omni_cancel_queued">Cancel queued (%1$d)</string>
+    <string name="omni_queued_cleared">Queued OmniTV actions cancelled</string>
     <string name="omni_btn_slider">Bright Slider</string>
     <string name="omni_btn_dimmer">Dimmer</string>
     <string name="omni_btn_pause_screen_off">Pause &amp; Off</string>

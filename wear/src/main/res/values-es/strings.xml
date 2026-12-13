@@ -106,6 +106,8 @@
     <string name="omni_status_via_phone">OmniTV · Listo</string>
     <string name="omni_status_queued">En cola (%1$d)</string>
     <string name="omni_queued_toast">Acción guardada — se enviará al conectar la TV</string>
+    <string name="omni_cancel_queued">Cancelar cola (%1$d)</string>
+    <string name="omni_queued_cleared">Acciones OmniTV en cola canceladas</string>
     <string name="omni_btn_slider">Slider Brillo</string>
     <string name="omni_btn_dimmer">Dimmer</string>
     <string name="omni_btn_pause_screen_off">Pausar y Apagar</string>
