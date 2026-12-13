@@ -69,8 +69,14 @@ public final class WatchBridgeClient {
     private static final int COMPANION_PORT = 8787;
     private static final long OFFLINE_DIRECT_RETRY_MS = 20000L;
     private static final String PREFS_WEAR_QUEUE = "casthub_wear_yt_queue";
+    private static final String PREFS_WEAR_OMNI = "casthub_wear_omni";
     private static final long TOAST_SUPPRESSION_MS = 4L * 60L * 60L * 1000L;
+    private static final long OMNI_STATE_COOLDOWN_MS = 15_000L;
+    private static final long PENDING_OMNI_TTL_MS = 5L * 60L * 1000L;
+    private static final int MAX_PENDING_WATCH_OMNI = 8;
     private final Map<String, Integer> nonYtStrikes = new ConcurrentHashMap<>();
+    private final Object pendingOmniLock = new Object();
+    private volatile long lastOmniStateRequestMs;
 
     public static final class LiveWatchState {
         public String tvId = "";
@@ -105,6 +111,7 @@ public final class WatchBridgeClient {
         public int omniSleepRemainingSec;
         public boolean omniRemoteFinderSupported;
         public boolean omniRemoteFinderRinging;
+        public int pendingOmniCount;
     }
 
     public interface Listener {
@@ -155,6 +162,13 @@ public final class WatchBridgeClient {
         this.store = store;
         this.certManager = certManager;
         this.sessionPool = sessionPool;
+        TvProfile initialTv = store.getActiveOrFirstTv();
+        if (initialTv != null) {
+            liveState.tvId = initialTv.getId();
+            liveState.tvName = initialTv.getName();
+            restoreCachedOmniState(initialTv.getId());
+        }
+        refreshPendingOmniCount(liveState.tvId);
         this.sessionPool.addListener(new RemoteSession.Listener() {
             @Override
             public void onStateChanged(String tvId, TvConnectionState state, String errorMessage) {
@@ -267,6 +281,10 @@ public final class WatchBridgeClient {
                     liveState.omniRemoteFinderSupported = true;
                     notifyLiveState();
                 }
+                if (active != null && !active.getId().isEmpty()) {
+                    restoreCachedOmniState(active.getId());
+                    refreshPendingOmniCount(active.getId());
+                }
             }
             if (payload.layoutConfig != null) {
                 payload.layoutConfig.migrateToLatest();
@@ -306,7 +324,9 @@ public final class WatchBridgeClient {
                 liveState.omniReachable = false;
                 liveState.omniRemoteFinderSupported = false;
                 liveState.omniRemoteFinderRinging = false;
+                restoreCachedOmniState(nextTvId);
             }
+            refreshPendingOmniCount(liveState.tvId);
             if (obj.has("volumeLevel")) liveState.volumeLevel = obj.get("volumeLevel").getAsInt();
             if (obj.has("volumeMax")) liveState.volumeMax = obj.get("volumeMax").getAsInt();
             if (obj.has("volumeMuted")) liveState.volumeMuted = obj.get("volumeMuted").getAsBoolean();
@@ -502,6 +522,9 @@ public final class WatchBridgeClient {
         liveState.mediaSubtitle = "";
         liveState.mediaState = "";
         liveState.foregroundLabel = "";
+        liveState.omniReachable = false;
+        restoreCachedOmniState(tvId);
+        refreshPendingOmniCount(tvId);
         notifyLiveState();
 
         JsonObject cmd = new JsonObject();
@@ -662,6 +685,7 @@ public final class WatchBridgeClient {
                 List<Node> nodes = Tasks.await(Wearable.getNodeClient(context).getConnectedNodes());
                 if (nodes != null && !nodes.isEmpty()) {
                     phoneBridgeLastSeen = true;
+                    flushPendingOmniCmdsToPhoneLocked(nodes);
                     for (Node n : nodes) {
                         Tasks.await(Wearable.getMessageClient(context)
                                 .sendMessage(n.getId(), MSG_PATH_REQUEST_STATE, new byte[0]));
@@ -878,14 +902,28 @@ public final class WatchBridgeClient {
     }
 
     public void requestOmniState() {
+        requestOmniState(false);
+    }
+
+    public void requestOmniState(boolean force) {
         TvProfile active = store.getActiveOrFirstTv();
         if (active == null || !active.hasOmniTvToken()) return;
+        long now = System.currentTimeMillis();
+        if (!force && liveState.omniReachable && (now - lastOmniStateRequestMs) < OMNI_STATE_COOLDOWN_MS) {
+            return;
+        }
+        lastOmniStateRequestMs = now;
         JsonObject cmd = new JsonObject();
         cmd.addProperty("type", "OMNITV_GET_STATE");
         cmd.addProperty("tvId", active.getId());
+        cmd.addProperty("force", force);
         executor.execute(() -> {
-            if (sendToPhoneBridge(cmd)) return;
+            if (sendToPhoneBridge(cmd)) {
+                flushPendingOmniCmdsIfPhoneConnected();
+                return;
+            }
             try {
+                flushPendingOmniDirect(active);
                 String json = omniRequest(active, "GET", "/api/state", null);
                 applyOmniJson(JsonParser.parseString(json).getAsJsonObject());
                 notifyLiveState();
@@ -902,14 +940,20 @@ public final class WatchBridgeClient {
         cmd.addProperty("tvId", active.getId());
         cmd.addProperty("action", action);
         executor.execute(() -> {
-            if (sendToPhoneBridge(cmd)) return;
+            if (sendToPhoneBridge(cmd)) {
+                flushPendingOmniCmdsIfPhoneConnected();
+                return;
+            }
             try {
+                flushPendingOmniDirect(active);
                 JsonObject req = new JsonObject();
                 req.addProperty("action", action);
                 String json = omniRequest(active, "POST", "/api/action", gson.toJson(req));
                 applyOmniJson(JsonParser.parseString(json).getAsJsonObject());
                 notifyLiveState();
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                enqueuePendingOmniCmd(active.getId(), cmd);
+                notifyLiveState();
             }
         });
     }
@@ -925,8 +969,12 @@ public final class WatchBridgeClient {
         if (mode != null) cmd.addProperty("mode", mode);
         cmd.addProperty("showHud", showHud);
         executor.execute(() -> {
-            if (sendToPhoneBridge(cmd)) return;
+            if (sendToPhoneBridge(cmd)) {
+                flushPendingOmniCmdsIfPhoneConnected();
+                return;
+            }
             try {
+                flushPendingOmniDirect(active);
                 JsonObject req = new JsonObject();
                 if (pct >= 0) req.addProperty("pct", pct);
                 if (enabled != null) req.addProperty("enabled", enabled);
@@ -935,7 +983,9 @@ public final class WatchBridgeClient {
                 String json = omniRequest(active, "POST", "/api/brightness", gson.toJson(req));
                 applyOmniJson(JsonParser.parseString(json).getAsJsonObject());
                 notifyLiveState();
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                enqueuePendingOmniCmd(active.getId(), cmd);
+                notifyLiveState();
             }
         });
     }
@@ -948,21 +998,235 @@ public final class WatchBridgeClient {
         cmd.addProperty("tvId", active.getId());
         cmd.addProperty("minutes", Math.max(0, minutes));
         executor.execute(() -> {
-            if (sendToPhoneBridge(cmd)) return;
+            if (sendToPhoneBridge(cmd)) {
+                flushPendingOmniCmdsIfPhoneConnected();
+                return;
+            }
             try {
+                flushPendingOmniDirect(active);
                 JsonObject req = new JsonObject();
                 req.addProperty("minutes", Math.max(0, minutes));
                 String json = omniRequest(active, "POST", "/api/sleep-timer", gson.toJson(req));
                 applyOmniJson(JsonParser.parseString(json).getAsJsonObject());
                 notifyLiveState();
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                enqueuePendingOmniCmd(active.getId(), cmd);
+                notifyLiveState();
             }
         });
     }
 
+    private SharedPreferences wearOmniPrefs() {
+        return context.getSharedPreferences(PREFS_WEAR_OMNI, Context.MODE_PRIVATE);
+    }
+
+    private void saveCachedOmniState(String tvId, JsonObject o) {
+        if (tvId == null || tvId.isEmpty() || o == null) return;
+        JsonObject cached = o.deepCopy();
+        cached.addProperty("reachable", true);
+        wearOmniPrefs().edit().putString("state_" + tvId, cached.toString()).apply();
+    }
+
+    private void restoreCachedOmniState(String tvId) {
+        if (tvId == null || tvId.isEmpty()) return;
+        String raw = wearOmniPrefs().getString("state_" + tvId, null);
+        if (raw == null || raw.isEmpty()) return;
+        try {
+            JsonObject o = JsonParser.parseString(raw).getAsJsonObject();
+            applyOmniJsonFieldsOnly(o);
+            liveState.omniReachable = true;
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void enqueuePendingOmniCmd(String tvId, JsonObject cmd) {
+        if (tvId == null || tvId.isEmpty() || cmd == null) return;
+        JsonObject entry = cmd.deepCopy();
+        entry.addProperty("_ts", System.currentTimeMillis());
+        synchronized (pendingOmniLock) {
+            List<JsonObject> list = loadPendingOmniLocked(tvId);
+            String type = getStr(entry, "type");
+            if ("OMNITV_BRIGHTNESS".equals(type) || "OMNITV_SLEEP_TIMER".equals(type)) {
+                for (int i = list.size() - 1; i >= 0; i--) {
+                    if (type.equals(getStr(list.get(i), "type"))) {
+                        list.remove(i);
+                    }
+                }
+            }
+            list.add(entry);
+            while (list.size() > MAX_PENDING_WATCH_OMNI) {
+                list.remove(0);
+            }
+            savePendingOmniLocked(tvId, list);
+            if (tvId.equals(liveState.tvId)) {
+                liveState.pendingOmniCount = list.size();
+            }
+        }
+    }
+
+    private void refreshPendingOmniCount(String tvId) {
+        if (tvId == null || tvId.isEmpty()) {
+            liveState.pendingOmniCount = 0;
+            return;
+        }
+        synchronized (pendingOmniLock) {
+            List<JsonObject> list = loadPendingOmniLocked(tvId);
+            liveState.pendingOmniCount = list.size();
+        }
+    }
+
+    private void flushPendingOmniCmdsIfPhoneConnected() {
+        try {
+            List<Node> nodes = Tasks.await(Wearable.getNodeClient(context).getConnectedNodes());
+            if (nodes != null && !nodes.isEmpty()) {
+                flushPendingOmniCmdsToPhoneLocked(nodes);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void flushPendingOmniCmdsToPhoneLocked(List<Node> nodes) {
+        if (nodes == null || nodes.isEmpty()) return;
+        TvProfile active = store.getActiveOrFirstTv();
+        if (active == null) return;
+        String tvId = active.getId();
+        List<JsonObject> toSend;
+        synchronized (pendingOmniLock) {
+            List<JsonObject> list = loadPendingOmniLocked(tvId);
+            if (list.isEmpty()) return;
+            toSend = new ArrayList<>(list);
+            list.clear();
+            savePendingOmniLocked(tvId, list);
+            if (tvId.equals(liveState.tvId)) {
+                liveState.pendingOmniCount = 0;
+            }
+        }
+        for (int i = 0; i < toSend.size(); i++) {
+            JsonObject item = toSend.get(i).deepCopy();
+            item.remove("_ts");
+            byte[] payload = gson.toJson(item).getBytes(StandardCharsets.UTF_8);
+            boolean sent = false;
+            for (Node n : nodes) {
+                try {
+                    Tasks.await(Wearable.getMessageClient(context).sendMessage(n.getId(), MSG_PATH_CMD, payload));
+                    sent = true;
+                } catch (Exception ignored) {
+                }
+            }
+            if (!sent) {
+                for (int j = i; j < toSend.size(); j++) {
+                    enqueuePendingOmniCmd(tvId, toSend.get(j));
+                }
+                break;
+            }
+        }
+        notifyLiveState();
+    }
+
+    private void flushPendingOmniDirect(TvProfile active) {
+        if (active == null || !active.hasOmniTvToken()) return;
+        String tvId = active.getId();
+        List<JsonObject> toSend;
+        synchronized (pendingOmniLock) {
+            List<JsonObject> list = loadPendingOmniLocked(tvId);
+            if (list.isEmpty()) return;
+            toSend = new ArrayList<>(list);
+            list.clear();
+            savePendingOmniLocked(tvId, list);
+            if (tvId.equals(liveState.tvId)) {
+                liveState.pendingOmniCount = 0;
+            }
+        }
+        for (int i = 0; i < toSend.size(); i++) {
+            JsonObject item = toSend.get(i);
+            String type = getStr(item, "type");
+            try {
+                if ("OMNITV_BRIGHTNESS".equals(type)) {
+                    JsonObject req = new JsonObject();
+                    if (item.has("pct")) req.addProperty("pct", item.get("pct").getAsInt());
+                    if (item.has("enabled") && !item.get("enabled").isJsonNull()) {
+                        req.addProperty("enabled", item.get("enabled").getAsBoolean());
+                    }
+                    if (item.has("mode") && !item.get("mode").isJsonNull()) {
+                        req.addProperty("mode", item.get("mode").getAsInt());
+                    }
+                    req.addProperty("showHud", !item.has("showHud") || item.get("showHud").getAsBoolean());
+                    String json = omniRequest(active, "POST", "/api/brightness", gson.toJson(req));
+                    applyOmniJson(JsonParser.parseString(json).getAsJsonObject());
+                } else if ("OMNITV_SLEEP_TIMER".equals(type)) {
+                    JsonObject req = new JsonObject();
+                    req.addProperty("minutes", item.has("minutes") ? item.get("minutes").getAsInt() : 0);
+                    String json = omniRequest(active, "POST", "/api/sleep-timer", gson.toJson(req));
+                    applyOmniJson(JsonParser.parseString(json).getAsJsonObject());
+                } else if ("OMNITV_ACTION".equals(type)) {
+                    JsonObject req = new JsonObject();
+                    req.addProperty("action", getStr(item, "action"));
+                    String json = omniRequest(active, "POST", "/api/action", gson.toJson(req));
+                    applyOmniJson(JsonParser.parseString(json).getAsJsonObject());
+                }
+            } catch (Exception e) {
+                for (int j = i; j < toSend.size(); j++) {
+                    enqueuePendingOmniCmd(tvId, toSend.get(j));
+                }
+                break;
+            }
+        }
+    }
+
+    private List<JsonObject> loadPendingOmniLocked(String tvId) {
+        List<JsonObject> out = new ArrayList<>();
+        String raw = wearOmniPrefs().getString("pending_" + tvId, null);
+        if (raw == null || raw.isEmpty()) return out;
+        long now = System.currentTimeMillis();
+        boolean pruned = false;
+        try {
+            JsonArray arr = JsonParser.parseString(raw).getAsJsonArray();
+            for (JsonElement el : arr) {
+                if (!el.isJsonObject()) continue;
+                JsonObject obj = el.getAsJsonObject();
+                long ts = obj.has("_ts") ? obj.get("_ts").getAsLong() : 0L;
+                if (ts > 0L && (now - ts) <= PENDING_OMNI_TTL_MS) {
+                    out.add(obj);
+                } else {
+                    pruned = true;
+                }
+            }
+        } catch (Exception ignored) {
+            pruned = true;
+        }
+        if (pruned) {
+            savePendingOmniLocked(tvId, out);
+        }
+        return out;
+    }
+
+    private void savePendingOmniLocked(String tvId, List<JsonObject> list) {
+        SharedPreferences.Editor ed = wearOmniPrefs().edit();
+        if (list == null || list.isEmpty()) {
+            ed.remove("pending_" + tvId);
+        } else {
+            JsonArray arr = new JsonArray();
+            for (JsonObject o : list) arr.add(o);
+            ed.putString("pending_" + tvId, arr.toString());
+        }
+        ed.apply();
+    }
+
     private void applyOmniJson(JsonObject o) {
         if (o == null) return;
-        liveState.omniReachable = !o.has("reachable") || o.get("reachable").getAsBoolean();
+        boolean reachable = !o.has("reachable") || o.get("reachable").getAsBoolean();
+        if (reachable) {
+            liveState.omniReachable = true;
+            applyOmniJsonFieldsOnly(o);
+            saveCachedOmniState(liveState.tvId, o);
+        } else {
+            liveState.omniReachable = false;
+            applyOmniJsonFieldsOnly(o);
+        }
+    }
+
+    private void applyOmniJsonFieldsOnly(JsonObject o) {
+        if (o == null) return;
         if (o.has("dimmerEnabled")) liveState.omniDimmerOn = o.get("dimmerEnabled").getAsBoolean();
         if (o.has("dimmerPct")) liveState.omniDimmerPct = o.get("dimmerPct").getAsInt();
         if (o.has("brightnessMode")) liveState.omniBrightnessMode = o.get("brightnessMode").getAsInt();

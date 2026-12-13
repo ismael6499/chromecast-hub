@@ -10,8 +10,8 @@ android {
         applicationId "com.nitsutech.casthub"
         minSdk 30
         targetSdk 34
-        versionCode 25
-        versionName "1.2.22"
+        versionCode 26
+        versionName "1.2.23"
     }
 
     buildTypes {

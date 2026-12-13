@@ -72,6 +72,13 @@
     <string name="short_pause_all">Pausar</string>
     <string name="short_pad">Cruceta / Panel</string>
     <string name="short_tvs">Cambiar TV</string>
+    <string name="short_rotary_spheres">Bisel: Esferas</string>
+    <string name="short_rotary_vol">Bisel: Vol</string>
+    <string name="cd_toggle_rotary_mode">Alternar bisel giratorio entre cambiar esferas y volumen de TV</string>
+    <string name="action_rotary_mode_fmt">Bisel giratorio: %1$s</string>
+    <string name="rotary_mode_spheres">Cambiar esferas</string>
+    <string name="rotary_mode_volume">Volumen TV</string>
+    <string name="msg_rotary_mode_fmt">Bisel: %1$s</string>
     <string name="cd_vol_up">Subir volumen</string>
     <string name="cd_vol_down">Bajar volumen</string>
     <string name="cd_mute">Silencio</string>
@@ -96,6 +103,9 @@
     <string name="omni_cycle_pct_fmt">Ciclar (%1$d%%)</string>
     <string name="omni_status_fmt">Dimmer %1$d%% · %2$s</string>
     <string name="omni_status_offline">OmniTV sin señal</string>
+    <string name="omni_status_via_phone">OmniTV · Listo</string>
+    <string name="omni_status_queued">En cola (%1$d)</string>
+    <string name="omni_queued_toast">Acción guardada — se enviará al conectar la TV</string>
     <string name="omni_btn_slider">Slider Brillo</string>
     <string name="omni_btn_dimmer">Dimmer</string>
     <string name="omni_btn_pause_screen_off">Pausar y Apagar</string>

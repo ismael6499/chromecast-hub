@@ -72,6 +72,13 @@
     <string name="short_pause_all">Pause</string>
     <string name="short_pad">D-Pad / Touch</string>
     <string name="short_tvs">Switch TV</string>
+    <string name="short_rotary_spheres">Bezel: Spheres</string>
+    <string name="short_rotary_vol">Bezel: Vol</string>
+    <string name="cd_toggle_rotary_mode">Toggle rotary bezel between switching spheres and TV volume</string>
+    <string name="action_rotary_mode_fmt">Rotary bezel: %1$s</string>
+    <string name="rotary_mode_spheres">Switch spheres</string>
+    <string name="rotary_mode_volume">TV Volume</string>
+    <string name="msg_rotary_mode_fmt">Bezel: %1$s</string>
     <string name="cd_vol_up">Volume Up</string>
     <string name="cd_vol_down">Volume Down</string>
     <string name="cd_mute">Mute</string>
@@ -96,6 +103,9 @@
     <string name="omni_cycle_pct_fmt">Cycle (%1$d%%)</string>
     <string name="omni_status_fmt">Dimmer %1$d%% · %2$s</string>
     <string name="omni_status_offline">OmniTV offline</string>
+    <string name="omni_status_via_phone">OmniTV · Ready</string>
+    <string name="omni_status_queued">Queued (%1$d)</string>
+    <string name="omni_queued_toast">Action saved — will send when TV connects</string>
     <string name="omni_btn_slider">Bright Slider</string>
     <string name="omni_btn_dimmer">Dimmer</string>
     <string name="omni_btn_pause_screen_off">Pause &amp; Off</string>

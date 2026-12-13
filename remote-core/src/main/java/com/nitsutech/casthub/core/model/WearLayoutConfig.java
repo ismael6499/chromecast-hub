@@ -62,7 +62,7 @@ public class WearLayoutConfig {
     public static final int MAX_TOUCHPAD_WIDTH_PERCENT = 100;
     public static final int DEFAULT_TOUCHPAD_WIDTH_PERCENT = 72;
 
-    public static final int CURRENT_SCHEMA_VERSION = 6;
+    public static final int CURRENT_SCHEMA_VERSION = 7;
 
     public static class ToggleItem {
         public String id;
@@ -80,7 +80,7 @@ public class WearLayoutConfig {
     private int schemaVersion = CURRENT_SCHEMA_VERSION;
     private String primaryPadMode = PAD_DPAD;
     private int touchpadWidthPercent = DEFAULT_TOUCHPAD_WIDTH_PERCENT;
-    private boolean rotaryVolumeEnabled = true;
+    private boolean rotaryVolumeEnabled = false;
     private List<ToggleItem> pages = defaultPages();
     private List<ToggleItem> remoteButtons = defaultButtons();
     private List<ToggleItem> omniButtons = defaultOmniButtons();
@@ -243,6 +243,9 @@ public class WearLayoutConfig {
             }
             if (touchpadWidthPercent <= 0) {
                 touchpadWidthPercent = DEFAULT_TOUCHPAD_WIDTH_PERCENT;
+            }
+            if (schemaVersion < 7) {
+                rotaryVolumeEnabled = false;
             }
             changed = true;
             schemaVersion = CURRENT_SCHEMA_VERSION;

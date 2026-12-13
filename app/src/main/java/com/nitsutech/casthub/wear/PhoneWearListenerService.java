@@ -42,6 +42,7 @@ public class PhoneWearListenerService extends WearableListenerService {
     private static final String VOICE_TAG = "CastHubVoice";
     private static final long OFFLINE_AUTO_RETRY_MS = 20000L;
     private static final Map<String, Long> LAST_AUTO_CONNECT_MS = new ConcurrentHashMap<>();
+    private static final Map<String, Integer> OMNI_FAILURES = new ConcurrentHashMap<>();
     private static final Map<String, YoutubeQueueClient.LoungeSession> WEAR_QUEUE_SESSIONS = new ConcurrentHashMap<>();
     private static final ExecutorService QUEUE_EXECUTOR = Executors.newCachedThreadPool();
     private static final YoutubeQueueClient QUEUE_CLIENT = new YoutubeQueueClient();
@@ -265,11 +266,43 @@ public class PhoneWearListenerService extends WearableListenerService {
             }
             case "OMNITV_GET_STATE": {
                 if (target.hasOmniTvToken()) {
+                    boolean force = cmd.has("force") && cmd.get("force").getAsBoolean();
+                    String host = target.getEffectiveOmniTvHost();
+                    int port = target.getOmnitvPort();
+                    String token = target.getOmnitvToken();
+                    OmniTvClient omni = app.getOmniTvClient();
+                    OmniTvClient.OmniState flushed = omni.hasPendingActions(this, target.getId())
+                            ? omni.flushPendingActions(this, target.getId(), host, port, token)
+                            : null;
+                    if (flushed != null) {
+                        OMNI_FAILURES.remove(target.getId());
+                        pushActiveStatusWithOmni(app, target, flushed);
+                        break;
+                    }
+                    if (!force) {
+                        OmniTvClient.OmniState recent = omni.getRecentState(host, port, 30_000L);
+                        if (recent != null) {
+                            OMNI_FAILURES.remove(target.getId());
+                            pushActiveStatusWithOmni(app, target, recent);
+                            break;
+                        }
+                    }
                     try {
-                        OmniTvClient.OmniState st = app.getOmniTvClient().fetchState(
-                                target.getEffectiveOmniTvHost(), target.getOmnitvPort(), target.getOmnitvToken());
+                        OmniTvClient.OmniState st = omni.fetchState(host, port, token);
+                        OMNI_FAILURES.remove(target.getId());
                         pushActiveStatusWithOmni(app, target, st);
-                    } catch (Exception ignored) {
+                    } catch (Exception e) {
+                        OmniTvClient.OmniState fallback = omni.getRecentState(host, port, 180_000L);
+                        if (fallback != null && !force) {
+                            pushActiveStatusWithOmni(app, target, fallback);
+                        } else {
+                            int fails = OMNI_FAILURES.getOrDefault(target.getId(), 0) + 1;
+                            OMNI_FAILURES.put(target.getId(), fails);
+                            if (fails >= 3) {
+                                WearDataSyncManager.markOmniUnreachable(target.getId());
+                                pushActiveStatusWithOmni(app, target, null);
+                            }
+                        }
                     }
                 }
                 break;
@@ -277,11 +310,21 @@ public class PhoneWearListenerService extends WearableListenerService {
             case "OMNITV_ACTION": {
                 String omniAct = getStr(cmd, "action");
                 if (!omniAct.isEmpty() && target.hasOmniTvToken()) {
+                    String host = target.getEffectiveOmniTvHost();
+                    int port = target.getOmnitvPort();
+                    String token = target.getOmnitvToken();
+                    OmniTvClient omni = app.getOmniTvClient();
                     try {
-                        OmniTvClient.OmniState st = app.getOmniTvClient().sendAction(
-                                target.getEffectiveOmniTvHost(), target.getOmnitvPort(), target.getOmnitvToken(), omniAct);
+                        omni.flushPendingActions(this, target.getId(), host, port, token);
+                        OmniTvClient.OmniState st = omni.sendAction(host, port, token, omniAct);
+                        OMNI_FAILURES.remove(target.getId());
                         pushActiveStatusWithOmni(app, target, st);
-                    } catch (Exception ignored) {
+                    } catch (OmniTvClient.OmniAuthException ignored) {
+                    } catch (Exception e) {
+                        OmniTvClient.PendingOmniAction pending = new OmniTvClient.PendingOmniAction();
+                        pending.kind = "ACTION";
+                        pending.action = omniAct;
+                        omni.enqueuePendingAction(this, target.getId(), pending);
                     }
                 }
                 break;
@@ -294,12 +337,24 @@ public class PhoneWearListenerService extends WearableListenerService {
                     Integer mode = cmd.has("mode") && !cmd.get("mode").isJsonNull()
                             ? cmd.get("mode").getAsInt() : null;
                     boolean showHud = !cmd.has("showHud") || cmd.get("showHud").getAsBoolean();
+                    String host = target.getEffectiveOmniTvHost();
+                    int port = target.getOmnitvPort();
+                    String token = target.getOmnitvToken();
+                    OmniTvClient omni = app.getOmniTvClient();
                     try {
-                        OmniTvClient.OmniState st = app.getOmniTvClient().setBrightness(
-                                target.getEffectiveOmniTvHost(), target.getOmnitvPort(), target.getOmnitvToken(),
-                                pct, enabled, mode, showHud);
+                        omni.flushPendingActions(this, target.getId(), host, port, token);
+                        OmniTvClient.OmniState st = omni.setBrightness(host, port, token, pct, enabled, mode, showHud);
+                        OMNI_FAILURES.remove(target.getId());
                         pushActiveStatusWithOmni(app, target, st);
-                    } catch (Exception ignored) {
+                    } catch (OmniTvClient.OmniAuthException ignored) {
+                    } catch (Exception e) {
+                        OmniTvClient.PendingOmniAction pending = new OmniTvClient.PendingOmniAction();
+                        pending.kind = "BRIGHTNESS";
+                        pending.pct = pct;
+                        pending.enabled = enabled;
+                        pending.mode = mode;
+                        pending.showHud = showHud;
+                        omni.enqueuePendingAction(this, target.getId(), pending);
                     }
                 }
                 break;
@@ -307,11 +362,21 @@ public class PhoneWearListenerService extends WearableListenerService {
             case "OMNITV_SLEEP_TIMER": {
                 if (target.hasOmniTvToken()) {
                     int mins = cmd.has("minutes") ? cmd.get("minutes").getAsInt() : 0;
+                    String host = target.getEffectiveOmniTvHost();
+                    int port = target.getOmnitvPort();
+                    String token = target.getOmnitvToken();
+                    OmniTvClient omni = app.getOmniTvClient();
                     try {
-                        OmniTvClient.OmniState st = app.getOmniTvClient().setSleepTimer(
-                                target.getEffectiveOmniTvHost(), target.getOmnitvPort(), target.getOmnitvToken(), mins);
+                        omni.flushPendingActions(this, target.getId(), host, port, token);
+                        OmniTvClient.OmniState st = omni.setSleepTimer(host, port, token, mins);
+                        OMNI_FAILURES.remove(target.getId());
                         pushActiveStatusWithOmni(app, target, st);
-                    } catch (Exception ignored) {
+                    } catch (OmniTvClient.OmniAuthException ignored) {
+                    } catch (Exception e) {
+                        OmniTvClient.PendingOmniAction pending = new OmniTvClient.PendingOmniAction();
+                        pending.kind = "SLEEP_TIMER";
+                        pending.minutes = mins;
+                        omni.enqueuePendingAction(this, target.getId(), pending);
                     }
                 }
                 break;
@@ -389,8 +454,19 @@ public class PhoneWearListenerService extends WearableListenerService {
                 cs.volumeMuted = live.isVolumeMuted();
             }
         }
-        WearDataSyncManager.pushLiveStateToWatch(
-                this, active, app.getSessionPool().getState(active.getId()), cs);
+        TvConnectionState tvState = app.getSessionPool().getState(active.getId());
+        OmniTvClient.OmniState flushedOmni = null;
+        if (active.hasOmniTvToken()
+                && (cs != null || tvState == TvConnectionState.CONNECTED)
+                && app.getOmniTvClient().hasPendingActions(this, active.getId())) {
+            flushedOmni = app.getOmniTvClient().flushPendingActions(
+                    this,
+                    active.getId(),
+                    active.getEffectiveOmniTvHost(),
+                    active.getOmnitvPort(),
+                    active.getOmnitvToken());
+        }
+        WearDataSyncManager.pushLiveStateToWatch(this, active, tvState, cs, flushedOmni);
     }
 
     private static boolean isOfficialYouTubeForeground(CastHubApp app, TvProfile target) {

@@ -173,7 +173,7 @@
     <string name="wear_section_pad_mode">Modo principal en el reloj</string>
     <string name="wear_label_touchpad_width">Ancho del touchpad</string>
     <string name="wear_hint_touchpad_width">Hacerlo más angosto deja espacio lateral para deslizar entre esferas</string>
-    <string name="wear_toggle_rotary_volume">El bisel rotatorio controla el volumen de la TV</string>
+    <string name="wear_toggle_rotary_volume">El bisel rotatorio controla el volumen (desactivado = cambiar esferas)</string>
     <string name="wear_section_pages">Orden y visibilidad de páginas del reloj</string>
     <string name="wear_section_buttons">Botones del reloj (los primeros 4 van en las esquinas)</string>
     <string name="wear_corner_badge">Esquina %1$d</string>

@@ -173,7 +173,7 @@
     <string name="wear_section_pad_mode">Default Watch Control Mode</string>
     <string name="wear_label_touchpad_width">Touchpad width</string>
     <string name="wear_hint_touchpad_width">Narrower touchpad leaves side space to swipe between watch spheres</string>
-    <string name="wear_toggle_rotary_volume">Rotary Bezel Controls TV Volume</string>
+    <string name="wear_toggle_rotary_volume">Rotary Bezel Controls TV Volume (off = switch spheres)</string>
     <string name="wear_section_pages">Watch Pages Order &amp; Visibility</string>
     <string name="wear_section_buttons">Watch Buttons (Top 4 appear around D-Pad)</string>
     <string name="wear_corner_badge">Corner %1$d</string>

@@ -120,7 +120,7 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         public void run() {
             app.getBridgeClient().refreshDirectStatusIfNoPhone();
             app.getBridgeClient().requestStateRefresh();
-            mainHandler.postDelayed(this, 3000L);
+            mainHandler.postDelayed(this, 8000L);
         }
     };
 
@@ -216,27 +216,69 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
     }
 
     @Override
-    public boolean onGenericMotionEvent(MotionEvent event) {
-        WearLayoutConfig cfg = app.getProfileStore().getWearLayoutConfig();
-        if (cfg.isRotaryVolumeEnabled()
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (event != null
                 && event.getAction() == MotionEvent.ACTION_SCROLL
                 && event.isFromSource(InputDeviceCompat.SOURCE_ROTARY_ENCODER)) {
             float delta = -event.getAxisValue(MotionEventCompat.AXIS_SCROLL);
-            long now = System.currentTimeMillis();
-            if (Math.abs(delta) > 0.05f && now - lastRotaryStepMs >= 110L) {
-                lastRotaryStepMs = now;
+            if (Math.abs(delta) > 0.05f) {
+                WearLayoutConfig cfg = app.getProfileStore().getWearLayoutConfig();
+                long now = System.currentTimeMillis();
                 int dir = delta > 0 ? 1 : -1;
-                adjustVolumeWithFeedback(dir);
-                viewPager.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-                showRotaryHud(dir > 0 ? R.string.vol_up_toast : R.string.vol_down_toast);
+                if (cfg.isRotaryVolumeEnabled()) {
+                    if (now - lastRotaryStepMs >= 110L) {
+                        lastRotaryStepMs = now;
+                        adjustVolumeWithFeedback(dir);
+                        viewPager.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                        showRotaryHudText(getString(dir > 0 ? R.string.vol_up_toast : R.string.vol_down_toast));
+                    }
+                } else if (!mouseModeActive) {
+                    if (now - lastRotaryStepMs >= 240L) {
+                        lastRotaryStepMs = now;
+                        stepSphereByRotary(dir);
+                    }
+                }
             }
             return true;
         }
-        return super.onGenericMotionEvent(event);
+        return super.dispatchGenericMotionEvent(event);
     }
 
-    private void showRotaryHud(int textRes) {
-        tvRotaryHud.setText(textRes);
+    private void stepSphereByRotary(int dir) {
+        if (viewPager == null || pagesAdapter == null) return;
+        int count = pagesAdapter.getItemCount();
+        if (count <= 1) return;
+        int cur = viewPager.getCurrentItem();
+        if (pagesAdapter.isLooping()) {
+            if (cur == 0) {
+                cur = pagesAdapter.lastRealPosition();
+                viewPager.setCurrentItem(cur, false);
+            } else if (cur == count - 1) {
+                cur = pagesAdapter.firstRealPosition();
+                viewPager.setCurrentItem(cur, false);
+            }
+        }
+        int target = Math.max(0, Math.min(count - 1, cur + dir));
+        if (target == cur) return;
+        viewPager.setCurrentItem(target, true);
+        viewPager.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        int labelRes = labelForPage(pagesAdapter.pageAt(target));
+        if (labelRes != 0) {
+            showRotaryHudText(getString(labelRes));
+        }
+    }
+
+    private int labelForPage(String pageId) {
+        if (WearLayoutConfig.PAGE_NOW_PLAYING.equals(pageId)) return R.string.page_now_playing;
+        if (WearLayoutConfig.PAGE_OMNITV.equals(pageId)) return R.string.page_omnitv;
+        if (WearLayoutConfig.PAGE_QUICK_ACTIONS.equals(pageId)) return R.string.page_quick_actions;
+        if (WearLayoutConfig.PAGE_APPS.equals(pageId)) return R.string.apps_pill;
+        if (WearLayoutConfig.PAGE_TV_SWITCHER.equals(pageId)) return R.string.page_tvs;
+        return R.string.short_pad;
+    }
+
+    private void showRotaryHudText(String text) {
+        tvRotaryHud.setText(text);
         tvRotaryHud.setVisibility(View.VISIBLE);
         mainHandler.removeCallbacks(hideRotaryHud);
         mainHandler.postDelayed(hideRotaryHud, 1200L);
@@ -264,6 +306,7 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         updateHeaderTvText();
         pagesAdapter.refreshPages(app.getProfileStore().getWearLayoutConfig().getEnabledPages());
         pagesAdapter.notifyPageChanged(WearLayoutConfig.PAGE_REMOTE);
+        pagesAdapter.notifyPageChanged(WearLayoutConfig.PAGE_QUICK_ACTIONS);
         rebuildOmniButtonsIfBound();
     }
 
@@ -503,6 +546,12 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 this::openWearYoutubeQueue));
         rows.add(new RowEntry(R.drawable.ic_touchpad, getString(R.string.action_toggle_touchpad),
                 this::toggleTouchpadMode));
+        boolean rotaryVol = app.getProfileStore().getWearLayoutConfig().isRotaryVolumeEnabled();
+        rows.add(new RowEntry(
+                rotaryVol ? R.drawable.ic_vol_up : R.drawable.ic_touchpad,
+                getString(R.string.action_rotary_mode_fmt,
+                        getString(rotaryVol ? R.string.rotary_mode_volume : R.string.rotary_mode_spheres)),
+                this::toggleRotaryBezelMode));
         int curWidthPct = app.getProfileStore().getWearLayoutConfig().getTouchpadWidthPercent();
         rows.add(new RowEntry(R.drawable.ic_touchpad, getString(R.string.action_touchpad_width, curWidthPct),
                 this::showWearTouchpadWidthDialog));
@@ -1124,6 +1173,36 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         bindGridButton(root, R.id.btnGridSwitchTv,
                 () -> navigateToPage(WearLayoutConfig.PAGE_TV_SWITCHER, this::showQuickTvSelectorDialog));
         bindGridButton(root, R.id.btnGridQueue, this::openWearYoutubeQueue);
+        bindGridButton(root, R.id.btnGridRotaryMode, this::toggleRotaryBezelMode);
+        refreshGridRotaryModeInRoot(root);
+    }
+
+    private void toggleRotaryBezelMode() {
+        WearLayoutConfig config = app.getProfileStore().getWearLayoutConfig();
+        boolean nextVol = !config.isRotaryVolumeEnabled();
+        config.setRotaryVolumeEnabled(nextVol);
+        app.getBridgeClient().updateWearLayoutConfig(config);
+        pagesAdapter.notifyPageChanged(WearLayoutConfig.PAGE_QUICK_ACTIONS);
+        String modeLabel = getString(nextVol ? R.string.rotary_mode_volume : R.string.rotary_mode_spheres);
+        Toast.makeText(this, getString(R.string.msg_rotary_mode_fmt, modeLabel), Toast.LENGTH_SHORT).show();
+    }
+
+    private void refreshGridRotaryModeInRoot(View root) {
+        if (root == null) return;
+        View btn = root.findViewById(R.id.btnGridRotaryMode);
+        if (btn == null) return;
+        boolean vol = app.getProfileStore().getWearLayoutConfig().isRotaryVolumeEnabled();
+        btn.setBackgroundResource(vol ? R.drawable.bg_wear_circle_green : R.drawable.bg_wear_circle_dark);
+        ImageView iv = root.findViewById(R.id.ivGridRotaryMode);
+        TextView tv = root.findViewById(R.id.tvGridRotaryMode);
+        if (iv != null) {
+            iv.setImageResource(vol ? R.drawable.ic_vol_up : R.drawable.ic_touchpad);
+            ImageViewCompat.setImageTintList(iv, ColorStateList.valueOf(
+                    vol ? Color.WHITE : Color.parseColor("#A8C7FA")));
+        }
+        if (tv != null) {
+            tv.setText(vol ? R.string.short_rotary_vol : R.string.short_rotary_spheres);
+        }
     }
 
     private void bindAppsGridPage(View root) {
@@ -1283,11 +1362,11 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         if (omniStatus != null) {
             omniStatus.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-                app.getBridgeClient().requestOmniState();
+                app.getBridgeClient().requestOmniState(true);
             });
         }
         rebuildOmniButtonsInRoot(root);
-        app.getBridgeClient().requestOmniState();
+        app.getBridgeClient().requestOmniState(false);
     }
 
     private void rebuildOmniButtonsIfBound() {
@@ -1385,11 +1464,21 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         if (omniStatus == null && omniContainer == null) return;
 
         if (omniStatus != null) {
-            if (st.omniReachable) {
+            TvProfile activeTv = app.getProfileStore().getActiveOrFirstTv();
+            boolean hasOmni = activeTv != null && activeTv.hasOmniTvToken();
+            if (st.pendingOmniCount > 0) {
+                omniStatus.setBackgroundResource(R.drawable.bg_wear_pill_connecting);
+                omniStatus.setTextColor(Color.parseColor("#BAE6FD"));
+                omniStatus.setText(getString(R.string.omni_status_queued, st.pendingOmniCount));
+            } else if (st.omniReachable) {
                 omniStatus.setBackgroundResource(R.drawable.bg_wear_pill_connected);
                 omniStatus.setTextColor(Color.parseColor("#A7F3D0"));
                 omniStatus.setText(getString(R.string.omni_status_fmt,
                         st.omniDimmerPct, getString(st.omniDimmerOn ? R.string.omni_on : R.string.omni_off)));
+            } else if (hasOmni) {
+                omniStatus.setBackgroundResource(R.drawable.bg_wear_pill_connecting);
+                omniStatus.setTextColor(Color.parseColor("#BAE6FD"));
+                omniStatus.setText(R.string.omni_status_via_phone);
             } else {
                 omniStatus.setBackgroundResource(R.drawable.bg_wear_pill_disconnected);
                 omniStatus.setTextColor(Color.parseColor("#9AA6B8"));
@@ -1405,7 +1494,9 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
             boolean isHero = WearLayoutConfig.OMNI_CYCLE_BRIGHTNESS.equals(id)
                     || WearLayoutConfig.OMNI_BRIGHTNESS_SLIDER.equals(id);
             boolean active = isOmniActionActive(id, st);
-            child.setBackgroundResource((active || (isHero && st.omniReachable))
+            child.setEnabled(true);
+            child.setAlpha(1.0f);
+            child.setBackgroundResource((active || isHero)
                     ? R.drawable.bg_wear_omni_card_active
                     : R.drawable.bg_wear_omni_card);
             if (child instanceof LinearLayout && ((LinearLayout) child).getChildCount() >= 3) {

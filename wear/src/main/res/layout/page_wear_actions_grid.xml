@@ -429,7 +429,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Row 6: YouTube / SmartTube Queue -->
+        <!-- Row 6: YouTube / SmartTube Queue & Rotary Bezel Mode -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -440,6 +440,7 @@
                 android:id="@+id/btnGridQueue"
                 android:layout_width="64dp"
                 android:layout_height="64dp"
+                android:layout_marginEnd="10dp"
                 android:background="@drawable/bg_wear_circle_blue"
                 android:clickable="true"
                 android:contentDescription="@string/cd_yt_queue"
@@ -463,6 +464,40 @@
                     android:text="@string/short_queue"
                     android:textColor="#1F1F1F"
                     android:textSize="9sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/btnGridRotaryMode"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:background="@drawable/bg_wear_circle_dark"
+                android:clickable="true"
+                android:contentDescription="@string/cd_toggle_rotary_mode"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="4dp">
+
+                <ImageView
+                    android:id="@+id/ivGridRotaryMode"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_touchpad"
+                    app:tint="#A8C7FA" />
+
+                <TextView
+                    android:id="@+id/tvGridRotaryMode"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:text="@string/short_rotary_spheres"
+                    android:textColor="#FFFFFF"
+                    android:textSize="8sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>

@@ -15,11 +15,14 @@ import com.nitsutech.casthub.discovery.NsdDiscoveryManager;
 import com.nitsutech.casthub.wear.WearDataSyncManager;
 
 import java.io.File;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Application-scoped container holding isolated per-TV cert storage, session pool, and mDNS discovery.
  */
 public class CastHubApp extends Application {
+    private final ExecutorService omniFlushExecutor = Executors.newSingleThreadExecutor();
     private TvCertificateManager certificateManager;
     private TvProfileStore profileStore;
     private RemoteSessionPool sessionPool;
@@ -46,6 +49,27 @@ public class CastHubApp extends Application {
                 TvProfile active = profileStore.getActiveOrFirstTv();
                 if (active != null && active.getId().equals(tvId)) {
                     WearDataSyncManager.pushConnectionStateToWatch(CastHubApp.this, active, state);
+                }
+                if (state == TvConnectionState.CONNECTED) {
+                    TvProfile connectedTv = profileStore.getTvById(tvId);
+                    if (connectedTv != null && connectedTv.hasOmniTvToken()
+                            && omniTvClient.hasPendingActions(CastHubApp.this, tvId)) {
+                        omniFlushExecutor.execute(() -> {
+                            OmniTvClient.OmniState flushed = omniTvClient.flushPendingActions(
+                                    CastHubApp.this,
+                                    connectedTv.getId(),
+                                    connectedTv.getEffectiveOmniTvHost(),
+                                    connectedTv.getOmnitvPort(),
+                                    connectedTv.getOmnitvToken());
+                            if (flushed != null) {
+                                TvProfile cur = profileStore.getActiveOrFirstTv();
+                                if (cur != null && cur.getId().equals(tvId)) {
+                                    WearDataSyncManager.pushLiveStateToWatch(
+                                            CastHubApp.this, cur, sessionPool.getState(tvId), null, flushed);
+                                }
+                            }
+                        });
+                    }
                 }
             }
 

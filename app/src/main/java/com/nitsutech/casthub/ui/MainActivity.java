@@ -998,7 +998,12 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
         String token = active.getOmnitvToken();
         omniStatusExecutor.execute(() -> {
             try {
-                OmniTvClient.OmniState st = app.getOmniTvClient().fetchState(host, port, token);
+                OmniTvClient.OmniState flushed = app.getOmniTvClient().hasPendingActions(this, targetId)
+                        ? app.getOmniTvClient().flushPendingActions(this, targetId, host, port, token)
+                        : null;
+                OmniTvClient.OmniState st = flushed != null
+                        ? flushed
+                        : app.getOmniTvClient().fetchState(host, port, token);
                 mainHandler.post(() -> {
                     omniStateInFlight = false;
                     lastOmniPollMs = SystemClock.elapsedRealtime();
