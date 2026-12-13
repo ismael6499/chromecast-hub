@@ -775,6 +775,7 @@
     <string name="btn_mic">Voice mic</string>
     <string name="ime_voice_dictate">Dictate text</string>
     <string name="omnitv_cfg_dictation_section">Voice Dictation</string>
+    <string name="omnitv_cfg_dictation_replace">Replace existing text</string>
     <string name="omnitv_cfg_dictation_review">Review before inserting</string>
     <string name="omnitv_cfg_dictation_language">Dictation language</string>
     <string name="omnitv_cfg_dictation_korean">Allow Korean in auto detection</string>

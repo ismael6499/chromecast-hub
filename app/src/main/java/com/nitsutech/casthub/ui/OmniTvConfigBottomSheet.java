@@ -653,8 +653,9 @@ public class OmniTvConfigBottomSheet extends BottomSheetDialogFragment {
         addIntStepperRow(getString(R.string.omnitv_cfg_ai_voice_hold), "ai_voice_hold_duration_ms", 800, 300, 3000, 100);
         addArrayPickerRow(getString(R.string.omnitv_cfg_ai_voice_mode), "ai_voice_interaction_mode", 0, R.array.omnitv_ai_voice_modes);
         addSectionHeader(getString(R.string.omnitv_cfg_dictation_section));
+        addArrayPickerRow(getString(R.string.omnitv_cfg_dictation_language), "dictation_language_idx", 1, R.array.omnitv_dictation_languages);
+        addSwitchRow(getString(R.string.omnitv_cfg_dictation_replace), "dictation_replace_existing", true);
         addSwitchRow(getString(R.string.omnitv_cfg_dictation_review), "dictation_review_enabled", false);
-        addArrayPickerRow(getString(R.string.omnitv_cfg_dictation_language), "dictation_language_idx", 0, R.array.omnitv_dictation_languages);
         addSwitchRow(getString(R.string.omnitv_cfg_dictation_korean), "dictation_korean_enabled", false);
         addSwitchRow(getString(R.string.omnitv_cfg_dictation_japanese), "dictation_japanese_enabled", false);
 
