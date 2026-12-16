@@ -1,6 +1,7 @@
 package com.nitsutech.casthub.core;
 
 import com.google.protobuf.CodedOutputStream;
+import com.nitsutech.casthub.companion.YoutubeQueueClient;
 import com.nitsutech.casthub.core.proto.PoloMessages;
 import com.nitsutech.casthub.core.proto.ProtoReader;
 import com.nitsutech.casthub.core.proto.ProtoWriter;
@@ -17,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -137,5 +139,40 @@ public class ProtoWireTest {
         RemoteMessages.RemoteMessage end = RemoteMessages.RemoteMessage.voiceEnd(42);
         RemoteMessages.RemoteMessage decodedEnd = RemoteMessages.RemoteMessage.decode(end.encode());
         assertEquals(42, decodedEnd.remoteVoiceEnd.sessionId);
+    }
+
+    @Test
+    public void keyCodeMappingAndShowRequestDecodeCoverCompatPaths() throws Exception {
+        assertEquals(29, RemoteMessages.keyCodeForChar('a'));
+        assertEquals(29, RemoteMessages.keyCodeForCharNormalized('\u00C1'));
+        assertEquals(42, RemoteMessages.keyCodeForCharNormalized('\u00F1'));
+        assertEquals(62, RemoteMessages.keyCodeForCharNormalized(' '));
+        assertEquals(0, RemoteMessages.keyCodeForCharNormalized('\u20AC'));
+
+        ByteArrayOutputStream statusOut = new ByteArrayOutputStream();
+        CodedOutputStream cStatus = CodedOutputStream.newInstance(statusOut);
+        cStatus.writeInt32(1, 9);
+        cStatus.writeString(2, "hola");
+        cStatus.flush();
+
+        ByteArrayOutputStream reqOut = new ByteArrayOutputStream();
+        CodedOutputStream cReq = CodedOutputStream.newInstance(reqOut);
+        cReq.writeByteArray(2, statusOut.toByteArray());
+        cReq.flush();
+
+        ByteArrayOutputStream msgOut = new ByteArrayOutputStream();
+        CodedOutputStream cMsg = CodedOutputStream.newInstance(msgOut);
+        cMsg.writeByteArray(22, reqOut.toByteArray());
+        cMsg.flush();
+
+        RemoteMessages.RemoteMessage decoded = RemoteMessages.RemoteMessage.decode(msgOut.toByteArray());
+        assertTrue(decoded.hasImeShowRequest);
+        assertEquals(9, decoded.showRequestFieldCounter);
+        assertTrue(decoded.hasShowRequestFieldValue);
+        assertEquals("hola", decoded.showRequestFieldValue);
+
+        assertTrue(YoutubeQueueClient.isOfficialYoutubePackage("com.google.android.youtube.tv"));
+        assertFalse(YoutubeQueueClient.isOfficialYoutubePackage("com.liskovsoft.smarttubetv.beta"));
+        assertTrue(YoutubeQueueClient.isYoutubeOrSmartTubePackage("com.liskovsoft.smarttubetv.beta"));
     }
 }

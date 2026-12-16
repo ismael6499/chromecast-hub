@@ -1,6 +1,7 @@
 package com.nitsutech.casthub.core.proto;
 
 import java.io.IOException;
+import java.text.Normalizer;
 
 /**
  * Android TV Remote v2 control protocol protobuf messages (TCP 6466).
@@ -23,6 +24,13 @@ public final class RemoteMessages {
     public static final int DIRECTION_START_LONG = 1;
     public static final int DIRECTION_END_LONG = 2;
     public static final int DIRECTION_SHORT = 3;
+
+    // Android EditorInfo IME action constants for pure-Java protocol helpers
+    public static final int IME_ACTION_UNSPECIFIED = 0;
+    public static final int IME_ACTION_GO = 2;
+    public static final int IME_ACTION_SEARCH = 3;
+    public static final int IME_ACTION_SEND = 4;
+    public static final int IME_ACTION_DONE = 6;
 
     // Standard Android TV RemoteKeyCode values
     public static final int KEYCODE_HOME = 3;
@@ -76,10 +84,42 @@ public final class RemoteMessages {
             case ',': return 55;
             case '.': return 56;
             case '-': return 69;
+            case '=': return 70;
+            case '[': return 71;
+            case ']': return 72;
+            case '\\': return 73;
+            case ';': return 74;
+            case '\'': return 75;
             case '/': return 76;
             case '@': return 77;
+            case '`': return 68;
+            case '+': return 81;
+            case '*': return 17;
+            case '#': return 18;
             default: return 0;
         }
+    }
+
+    /**
+     * Maps characters to Android KeyEvent keycodes, stripping diacritics (e.g. á -> a, ñ -> n)
+     * when a direct keycode does not exist.
+     */
+    public static int keyCodeForCharNormalized(char c) {
+        int direct = keyCodeForChar(c);
+        if (direct != 0) {
+            return direct;
+        }
+        String decomposed = Normalizer.normalize(String.valueOf(c), Normalizer.Form.NFD);
+        for (int i = 0; i < decomposed.length(); i++) {
+            char ch = decomposed.charAt(i);
+            if (ch < 0x80 && Character.getType(ch) != Character.NON_SPACING_MARK) {
+                int mapped = keyCodeForChar(ch);
+                if (mapped != 0) {
+                    return mapped;
+                }
+            }
+        }
+        return 0;
     }
 
     public static final class DeviceInfo {
@@ -390,6 +430,8 @@ public final class RemoteMessages {
 
         public boolean hasImeShowRequest;
         public int showRequestFieldCounter;
+        public boolean hasShowRequestFieldValue;
+        public String showRequestFieldValue = "";
 
         public boolean hasRemoteStart;
         public boolean remoteStartStarted;
@@ -737,9 +779,32 @@ public final class RemoteMessages {
                     case 2:
                         m.batchFieldCounter = r.readInt32();
                         break;
+                    case 3:
+                        decodeEditInfo(r.readBytes(), m);
+                        break;
                     default:
                         r.skipField(tag);
                         break;
+                }
+            }
+        }
+
+        private static void decodeEditInfo(byte[] bytes, RemoteMessage m) throws IOException {
+            ProtoReader r = new ProtoReader(bytes);
+            int tag;
+            while ((tag = r.readTag()) != 0) {
+                if (ProtoReader.getFieldNumber(tag) == 2) {
+                    ProtoReader obj = new ProtoReader(r.readBytes());
+                    int oTag;
+                    while ((oTag = obj.readTag()) != 0) {
+                        if (ProtoReader.getFieldNumber(oTag) == 3) {
+                            m.batchText = obj.readString();
+                        } else {
+                            obj.skipField(oTag);
+                        }
+                    }
+                } else {
+                    r.skipField(tag);
                 }
             }
         }
@@ -749,7 +814,22 @@ public final class RemoteMessages {
             int tag;
             while ((tag = r.readTag()) != 0) {
                 if (ProtoReader.getFieldNumber(tag) == 2) {
-                    m.showRequestFieldCounter = decodeSingleInt32Field(r.readBytes(), 1);
+                    ProtoReader statusReader = new ProtoReader(r.readBytes());
+                    int sTag;
+                    while ((sTag = statusReader.readTag()) != 0) {
+                        switch (ProtoReader.getFieldNumber(sTag)) {
+                            case 1:
+                                m.showRequestFieldCounter = statusReader.readInt32();
+                                break;
+                            case 2:
+                                m.hasShowRequestFieldValue = true;
+                                m.showRequestFieldValue = statusReader.readString();
+                                break;
+                            default:
+                                statusReader.skipField(sTag);
+                                break;
+                        }
+                    }
                 } else {
                     r.skipField(tag);
                 }

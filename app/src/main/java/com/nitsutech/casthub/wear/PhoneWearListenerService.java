@@ -158,15 +158,32 @@ public class PhoneWearListenerService extends WearableListenerService {
                 String text = getStr(cmd, "text");
                 boolean submit = cmd.has("submit") && cmd.get("submit").getAsBoolean();
                 if (!text.isEmpty()) {
-                    try {
-                        app.getCompanionClient().injectText(target.getHost(), text);
-                    } catch (Exception ignored) {
-                    }
                     RemoteSession session = app.getSessionPool().getOrCreateSession(target);
-                    if (session.ensureConnected(3500L)) {
-                        session.sendText(text);
+                    boolean connected = session.ensureConnected(3500L);
+                    String currentPkg = session.getLiveStatus().getCurrentAppPackage();
+                    boolean officialYoutube = com.nitsutech.casthub.companion.YoutubeQueueClient
+                            .isOfficialYoutubePackage(currentPkg);
+                    boolean injectedViaCompanion = false;
+                    if (!officialYoutube) {
+                        try {
+                            injectedViaCompanion = app.getCompanionClient().injectText(target.getHost(), text);
+                        } catch (Exception ignored) {
+                        }
+                    }
+                    if (connected) {
+                        if (!injectedViaCompanion) {
+                            session.sendTextCompat(text);
+                        }
                         if (submit) {
-                            session.sendShortKey(RemoteMessages.KEYCODE_DPAD_CENTER);
+                            if (injectedViaCompanion) {
+                                session.sendShortKey(RemoteMessages.KEYCODE_ENTER);
+                            } else {
+                                session.submitEditorActionCompat(
+                                        officialYoutube
+                                                ? RemoteMessages.IME_ACTION_SEARCH
+                                                : RemoteMessages.IME_ACTION_DONE,
+                                        officialYoutube);
+                            }
                         }
                     }
                 }

@@ -459,17 +459,36 @@ public final class WatchBridgeClient {
             if (sendToPhoneBridge(cmd)) {
                 return;
             }
-            try {
-                JsonObject body = new JsonObject();
-                body.addProperty("text", text);
-                httpPost(active.getHost(), "/api/input/text", gson.toJson(body));
-            } catch (Exception ignored) {
-            }
             RemoteSession session = sessionPool.getOrCreateSession(active);
-            if (session.ensureConnected(3500L)) {
-                session.sendText(text);
+            boolean connected = session.ensureConnected(3500L);
+            String currentPkg = session.getLiveStatus().getCurrentAppPackage();
+            boolean officialYoutube = com.nitsutech.casthub.companion.YoutubeQueueClient
+                    .isOfficialYoutubePackage(currentPkg);
+            boolean injectedViaCompanion = false;
+            if (!officialYoutube) {
+                try {
+                    JsonObject body = new JsonObject();
+                    body.addProperty("text", text);
+                    String resp = httpPostResponse(active.getHost(), "/api/input/text", gson.toJson(body));
+                    JsonObject obj = JsonParser.parseString(resp).getAsJsonObject();
+                    injectedViaCompanion = obj.has("ok") && obj.get("ok").getAsBoolean();
+                } catch (Exception ignored) {
+                }
+            }
+            if (connected) {
+                if (!injectedViaCompanion) {
+                    session.sendTextCompat(text);
+                }
                 if (submit) {
-                    session.sendShortKey(RemoteMessages.KEYCODE_DPAD_CENTER);
+                    if (injectedViaCompanion) {
+                        session.sendShortKey(RemoteMessages.KEYCODE_ENTER);
+                    } else {
+                        session.submitEditorActionCompat(
+                                officialYoutube
+                                        ? RemoteMessages.IME_ACTION_SEARCH
+                                        : RemoteMessages.IME_ACTION_DONE,
+                                officialYoutube);
+                    }
                 }
             }
         });
@@ -943,6 +962,10 @@ public final class WatchBridgeClient {
     }
 
     private static void httpPost(String host, String path, String json) throws Exception {
+        httpPostResponse(host, path, json);
+    }
+
+    private static String httpPostResponse(String host, String path, String json) throws Exception {
         URL url = new URL("http://" + host + ":" + COMPANION_PORT + path);
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         conn.setRequestMethod("POST");
@@ -955,8 +978,23 @@ public final class WatchBridgeClient {
         try (OutputStream os = conn.getOutputStream()) {
             os.write(bytes);
         }
-        conn.getResponseCode();
-        conn.disconnect();
+        int code = conn.getResponseCode();
+        InputStream stream = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
+        if (stream == null) {
+            conn.disconnect();
+            return "";
+        }
+        try (InputStream in = stream) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[1024];
+            int n;
+            while ((n = in.read(buf)) >= 0) {
+                out.write(buf, 0, n);
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        } finally {
+            conn.disconnect();
+        }
     }
 
     public void requestOmniState() {

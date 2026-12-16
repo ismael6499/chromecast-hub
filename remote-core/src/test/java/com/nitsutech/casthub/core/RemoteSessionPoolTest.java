@@ -8,6 +8,7 @@ import com.nitsutech.casthub.core.proto.ProtoReader;
 import com.nitsutech.casthub.core.proto.ProtoWriter;
 import com.nitsutech.casthub.core.proto.RemoteMessages;
 import com.nitsutech.casthub.core.protocol.PairingClient;
+import com.nitsutech.casthub.core.protocol.RemoteSession;
 import com.nitsutech.casthub.core.protocol.RemoteSessionPool;
 
 import org.junit.Rule;
@@ -37,6 +38,7 @@ import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class RemoteSessionPoolTest {
@@ -227,5 +229,99 @@ public class RemoteSessionPoolTest {
         SSLServerSocket server = (SSLServerSocket) ctx.getServerSocketFactory().createServerSocket(0);
         server.setNeedClientAuth(true);
         return server;
+    }
+
+    @Test
+    public void sendTextCompatFallsBackToKeyEventsAndAvoidsYoutubeCenterClickWhenImeInactive() throws Exception {
+        TvCertificateManager clientCerts = new TvCertificateManager(tempFolder.newFolder("compat_client"));
+        TvCertificateManager serverCerts = new TvCertificateManager(tempFolder.newFolder("compat_server"));
+        KeyStore clientKs = clientCerts.generateAndSaveIdentity("c.p12", "Client");
+        KeyStore serverKs = serverCerts.generateAndSaveIdentity("s.p12", "Server");
+        String serverSha = TvCertificateManager.sha256Hex(
+                TvCertificateManager.extractClientCertificate(serverKs).getEncoded());
+
+        List<Integer> receivedKeys = new CopyOnWriteArrayList<>();
+        List<String> receivedImeTexts = new CopyOnWriteArrayList<>();
+        CountDownLatch keysLatch = new CountDownLatch(3); // 'a', 'b', KEYCODE_ENTER for non-YouTube submit
+        CountDownLatch imeLatch = new CountDownLatch(1);
+
+        SSLServerSocket server = createTlsServerSocket(serverKs);
+        Thread t = new Thread(() -> {
+            try (SSLSocket s = (SSLSocket) server.accept()) {
+                InputStream in = s.getInputStream();
+                OutputStream out = s.getOutputStream();
+
+                RemoteMessages.DeviceInfo info = new RemoteMessages.DeviceInfo();
+                info.model = "TestTV";
+                ProtoWriter.writeFramedMessage(out,
+                        RemoteMessages.RemoteMessage.configure(0x267, info).encode());
+                RemoteMessages.RemoteMessage.decode(ProtoReader.readFramedMessage(in));
+
+                ProtoWriter.writeFramedMessage(out,
+                        RemoteMessages.RemoteMessage.setActive(0x267).encode());
+                RemoteMessages.RemoteMessage.decode(ProtoReader.readFramedMessage(in));
+
+                RemoteMessages.RemoteMessage start = new RemoteMessages.RemoteMessage();
+                start.hasRemoteStart = true;
+                start.remoteStartStarted = true;
+                ProtoWriter.writeFramedMessage(out, start.encode());
+
+                byte[] frame;
+                while ((frame = ProtoReader.readFramedMessage(in)) != null) {
+                    RemoteMessages.RemoteMessage msg = RemoteMessages.RemoteMessage.decode(frame);
+                    if (msg.hasKeyInject) {
+                        receivedKeys.add(msg.keyCode);
+                        keysLatch.countDown();
+                        if (receivedKeys.size() == 3) {
+                            // Now activate a real IME field on TV
+                            ProtoWriter statusW = new ProtoWriter();
+                            statusW.writeInt32(1, 5);
+                            statusW.writeString(2, "");
+                            ProtoWriter showW = new ProtoWriter();
+                            showW.writeMessage(2, statusW);
+                            ProtoWriter wrapW = new ProtoWriter();
+                            wrapW.writeMessage(22, showW);
+                            ProtoWriter.writeFramedMessage(out, wrapW.toByteArray());
+                        }
+                    }
+                    if (msg.hasImeBatchEdit && msg.batchText != null && !msg.batchText.isEmpty()) {
+                        receivedImeTexts.add(msg.batchText);
+                        imeLatch.countDown();
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        });
+        t.setDaemon(true);
+        t.start();
+
+        TvProfile tv = new TvProfile("tv-compat", "CompatTV", "", "127.0.0.1",
+                6467, server.getLocalPort(), "c.p12", serverSha, true, 0L);
+        RemoteSession session = new RemoteSession(tv, clientCerts, null);
+        assertTrue(session.ensureConnected(5000L));
+        assertFalse(session.hasActiveImeField());
+
+        // 1) Inactive IME: sends keycodes and skips ENTER on official YouTube search
+        assertTrue(session.sendTextCompat("\u00E1b"));
+        session.submitEditorActionCompat(RemoteMessages.IME_ACTION_SEARCH, true);
+        session.submitEditorActionCompat(RemoteMessages.IME_ACTION_DONE, false);
+        assertTrue(keysLatch.await(5, TimeUnit.SECONDS));
+        assertEquals(Arrays.asList(29, 30, RemoteMessages.KEYCODE_ENTER), receivedKeys);
+        assertTrue(receivedImeTexts.isEmpty());
+
+        // Wait briefly for server's RemoteImeShowRequest to arrive and activate IME
+        long deadline = System.currentTimeMillis() + 3000L;
+        while (!session.hasActiveImeField() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20L);
+        }
+        assertTrue(session.hasActiveImeField());
+
+        // 2) Active IME: uses RemoteImeBatchEdit
+        assertTrue(session.sendTextCompat("lofi"));
+        assertTrue(imeLatch.await(5, TimeUnit.SECONDS));
+        assertEquals(Arrays.asList("lofi"), receivedImeTexts);
+
+        session.disconnect();
+        server.close();
     }
 }

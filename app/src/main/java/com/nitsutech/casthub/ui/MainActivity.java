@@ -89,6 +89,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
     private boolean suppressPadPersist;
     private boolean previewExpanded;
     private boolean companionReachable;
+    private boolean companionAccessibilityEnabled;
     private boolean companionActivityActive;
     private boolean userDraggingVolume;
     private boolean userDraggingMedia;
@@ -824,6 +825,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
 
     private void applyCompanionDisconnected() {
         companionReachable = false;
+        companionAccessibilityEnabled = false;
         latestMediaVideoId = "";
         latestMediaTitle = "";
         latestMediaChannel = "";
@@ -842,6 +844,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
 
     private void applyCompanionStatus(TvProfile tv, CompanionClient.CompanionStatus st) {
         companionReachable = true;
+        companionAccessibilityEnabled = st.accessibilityEnabled;
         binding.cardCompanionHub.setVisibility(View.VISIBLE);
         binding.btnModeMouse.setEnabled(st.accessibilityEnabled);
         binding.btnModeMouse.setAlpha(st.accessibilityEnabled ? 1.0f : 0.45f);
@@ -995,6 +998,10 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
             WearDataSyncManager.pushLiveStateToWatch(
                     this, tv, app.getSessionPool().getState(tv.getId()), st, latestActiveOmniState);
         }
+    }
+
+    private static boolean isOfficialYoutubePackage(String pkg) {
+        return com.nitsutech.casthub.companion.YoutubeQueueClient.isOfficialYoutubePackage(pkg);
     }
 
     private static boolean isYoutubeOrSmartTubePackage(String pkg) {
@@ -1379,7 +1386,8 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_ime_input, null);
         ImageButton btnClose = view.findViewById(R.id.btnCloseIme);
         EditText et = view.findViewById(R.id.etImeText);
-        String currentImeText = session.getImeFieldValue();
+        boolean activeImeOnOpen = session.hasActiveImeField();
+        String currentImeText = activeImeOnOpen ? session.getImeFieldValue() : "";
         et.setText(currentImeText);
         et.setSelection(et.length());
         String currentApp = session.getLiveStatus().getCurrentAppPackage();
@@ -1400,6 +1408,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
         }
 
         final String[] lastSentText = { currentImeText };
+        final String[] lastFallbackText = { currentImeText };
         final java.util.concurrent.atomic.AtomicReference<String> pendingSetText =
                 new java.util.concurrent.atomic.AtomicReference<>(null);
         final java.util.concurrent.atomic.AtomicBoolean setTextInFlight =
@@ -1426,8 +1435,9 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
                         || isYoutubeOrSmartTubePackage(latestForegroundPackage);
                 System.out.println("CastHubIME route app=" + currentApp
                         + " companion=" + companionReachable
+                        + " a11y=" + companionAccessibilityEnabled
                         + " youtubeField=" + youtubeTextField);
-                if (companionReachable && !youtubeTextField) {
+                if (companionReachable && companionAccessibilityEnabled && !youtubeTextField) {
                     lastSentText[0] = text;
                     pendingSetText.set(text);
                     if (setTextInFlight.compareAndSet(false, true)) {
@@ -1435,21 +1445,29 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
                             try {
                                 String next;
                                 while ((next = pendingSetText.getAndSet(null)) != null) {
+                                    boolean applied = false;
                                     try {
-                                        app.getCompanionClient().injectText(active.getHost(), next);
+                                        applied = app.getCompanionClient().injectText(active.getHost(), next);
                                     } catch (Exception ignored) {
                                     }
+                                    if (!applied) {
+                                        sendTextDiffCompat(session, lastFallbackText[0], next);
+                                    }
+                                    lastFallbackText[0] = next;
                                 }
                             } finally {
                                 setTextInFlight.set(false);
-                                if (pendingSetText.get() != null) {
-                                    String retry = pendingSetText.getAndSet(null);
-                                    if (retry != null) {
-                                        try {
-                                            app.getCompanionClient().injectText(active.getHost(), retry);
-                                        } catch (Exception ignored) {
-                                        }
+                                String retry = pendingSetText.getAndSet(null);
+                                if (retry != null) {
+                                    boolean applied = false;
+                                    try {
+                                        applied = app.getCompanionClient().injectText(active.getHost(), retry);
+                                    } catch (Exception ignored) {
                                     }
+                                    if (!applied) {
+                                        sendTextDiffCompat(session, lastFallbackText[0], retry);
+                                    }
+                                    lastFallbackText[0] = retry;
                                 }
                             }
                         });
@@ -1457,56 +1475,16 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
                     return;
                 }
 
-                int prevLen = prev.length();
-                int minLen = Math.min(prevLen, text.length());
-                int prefix = 0;
-                while (prefix < minLen && prev.charAt(prefix) == text.charAt(prefix)) {
-                    prefix++;
-                }
-                int deleteCount = prevLen - prefix;
-                String inserted = text.substring(prefix);
                 lastSentText[0] = text;
-
                 commandExecutor.execute(() -> {
-                    if (!session.hasActiveImeField()) {
-                        if (deleteCount > 0) {
-                            session.replaceImeText(deleteCount, "");
-                        }
-                        if (!inserted.isEmpty()) {
-                            session.sendText(inserted);
-                        }
-                        return;
-                    }
-                    int counterBefore = session.getImeFieldCounter();
-                    for (int i = 0; i < deleteCount; i++) {
-                        session.sendShortKey(RemoteMessages.KEYCODE_DEL);
-                        try {
-                            Thread.sleep(20L);
-                        } catch (InterruptedException ignored) {
-                            Thread.currentThread().interrupt();
-                        }
-                    }
-                    if (deleteCount > 0 && session.hasActiveImeField()) {
-                        session.waitForImeCounterChange(counterBefore, 200L);
-                    }
-                    if (!inserted.isEmpty()) {
-                        int cBefore = session.getImeFieldCounter();
-                        session.sendText(inserted);
-                        if (session.hasActiveImeField()) {
-                            session.waitForImeCounterChange(cBefore, 120L);
-                        }
-                    }
+                    sendTextDiffCompat(session, lastFallbackText[0], text);
+                    lastFallbackText[0] = text;
                 });
             }
         });
 
-        Runnable deleteOneRemoteCharacter = () -> commandExecutor.execute(() -> {
-            if (session.hasActiveImeField()) {
-                session.sendShortKey(RemoteMessages.KEYCODE_DEL);
-            } else {
-                session.replaceImeText(1, "");
-            }
-        });
+        Runnable deleteOneRemoteCharacter = () -> commandExecutor.execute(() ->
+                session.sendShortKey(RemoteMessages.KEYCODE_DEL));
         ((RemoteImeEditText) et).setEmptyBackspaceListener(deleteOneRemoteCharacter);
         et.setOnKeyListener((v, keyCode, event) -> {
             if (keyCode != KeyEvent.KEYCODE_DEL || et.length() != 0) {
@@ -1532,11 +1510,11 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
                 System.out.println("CastHubIME send editor action=" + editorAction
                         + " youtubeField=" + youtubeTextField + " event=" + (event != null));
                 commandExecutor.execute(() -> {
-                    if (editorAction == EditorInfo.IME_ACTION_SEARCH) {
-                        session.sendShortKey(RemoteMessages.KEYCODE_ENTER);
-                    } else {
-                        session.sendImeAction(editorAction);
-                    }
+                    String livePkg = session.getLiveStatus().getCurrentAppPackage();
+                    String effectivePkg = (livePkg != null && !livePkg.isEmpty())
+                            ? livePkg : latestForegroundPackage;
+                    boolean officialYoutube = isOfficialYoutubePackage(effectivePkg);
+                    session.submitEditorActionCompat(editorAction, officialYoutube);
                 });
                 dialog.dismiss();
                 return true;
@@ -1556,6 +1534,41 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
         });
 
         dialog.show();
+    }
+
+    private static void sendTextDiffCompat(RemoteSession session, String prev, String next) {
+        String safePrev = prev != null ? prev : "";
+        String safeNext = next != null ? next : "";
+        if (safePrev.equals(safeNext)) {
+            return;
+        }
+        int prevLen = safePrev.length();
+        int minLen = Math.min(prevLen, safeNext.length());
+        int prefix = 0;
+        while (prefix < minLen && safePrev.charAt(prefix) == safeNext.charAt(prefix)) {
+            prefix++;
+        }
+        int deleteCount = prevLen - prefix;
+        String inserted = safeNext.substring(prefix);
+        if (!session.hasActiveImeField()) {
+            session.sendDeletesCompat(deleteCount);
+            if (!inserted.isEmpty()) {
+                session.sendTextAsKeyEvents(inserted);
+            }
+            return;
+        }
+        int counterBefore = session.getImeFieldCounter();
+        session.sendDeletesCompat(deleteCount);
+        if (deleteCount > 0 && session.hasActiveImeField()) {
+            session.waitForImeCounterChange(counterBefore, 200L);
+        }
+        if (!inserted.isEmpty()) {
+            int cBefore = session.getImeFieldCounter();
+            session.sendText(inserted);
+            if (session.hasActiveImeField()) {
+                session.waitForImeCounterChange(cBefore, 120L);
+            }
+        }
     }
 
     private void openShortcutEditor(AppShortcut existing) {

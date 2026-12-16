@@ -208,6 +208,89 @@ public final class RemoteSession {
                 RemoteMessages.RemoteMessage.imeBatchEditAction(imeCounter, imeFieldCounter, action));
     }
 
+    public boolean sendDeletesCompat(int deleteCount) {
+        if (deleteCount <= 0) {
+            return true;
+        }
+        boolean anySent = false;
+        for (int i = 0; i < deleteCount; i++) {
+            anySent |= sendShortKey(RemoteMessages.KEYCODE_DEL);
+            if (i < deleteCount - 1) {
+                try {
+                    Thread.sleep(22L);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        return anySent;
+    }
+
+    public boolean sendTextAsKeyEvents(String text) {
+        if (text == null || text.isEmpty()) {
+            return false;
+        }
+        boolean anySent = false;
+        StringBuilder unmapped = new StringBuilder();
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            int keyCode = RemoteMessages.keyCodeForCharNormalized(c);
+            if (keyCode != 0) {
+                if (unmapped.length() > 0) {
+                    if (isImeSupported()) {
+                        anySent |= sendImeText(unmapped.toString());
+                    }
+                    unmapped.setLength(0);
+                }
+                anySent |= sendShortKey(keyCode);
+                if (i < text.length() - 1) {
+                    try {
+                        Thread.sleep(22L);
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+            } else {
+                unmapped.append(c);
+            }
+        }
+        if (unmapped.length() > 0 && isImeSupported()) {
+            anySent |= sendImeText(unmapped.toString());
+        }
+        return anySent;
+    }
+
+    public boolean sendTextCompat(String text) {
+        if (text == null || text.isEmpty()) {
+            return false;
+        }
+        if (hasActiveImeField()) {
+            return sendImeText(text);
+        }
+        return sendTextAsKeyEvents(text);
+    }
+
+    public void submitEditorActionCompat(int editorAction, boolean officialYoutube) {
+        if (hasActiveImeField()) {
+            if (editorAction == RemoteMessages.IME_ACTION_SEARCH) {
+                sendShortKey(RemoteMessages.KEYCODE_ENTER);
+            } else {
+                sendImeAction(editorAction);
+            }
+            return;
+        }
+        if (officialYoutube && editorAction == RemoteMessages.IME_ACTION_SEARCH) {
+            // Avoid KEYCODE_ENTER when YouTube's grid keyboard has focus (it clicks the focused 'A' key).
+            if (isImeSupported() && hasImeCounter && imeCounter != 0) {
+                sendImeAction(editorAction);
+            }
+            return;
+        }
+        sendShortKey(RemoteMessages.KEYCODE_ENTER);
+    }
+
     public String getImeFieldValue() {
         return imeFieldValue;
     }
@@ -216,8 +299,12 @@ public final class RemoteSession {
         return imeFieldCounter;
     }
 
+    public boolean isImeSupported() {
+        return (activeFeatures & RemoteMessages.FEATURE_IME) != 0;
+    }
+
     public boolean hasActiveImeField() {
-        return hasImeFieldCounter && imeFieldCounter != 0;
+        return isImeSupported() && hasImeFieldCounter && imeFieldCounter != 0;
     }
 
     public void waitForImeCounterChange(int previousFieldCounter, long timeoutMs) {
@@ -388,6 +475,7 @@ public final class RemoteSession {
         hasImeFieldCounter = false;
         imeCounter = 0;
         imeFieldCounter = 0;
+        imeFieldValue = "";
         readyLatch = new CountDownLatch(1);
         setState(TvConnectionState.CONNECTING, null);
 
@@ -529,7 +617,14 @@ public final class RemoteSession {
         if (msg.hasImeShowRequest) {
             System.out.println("CastHubIME recv showRequest fieldCounter=" + msg.showRequestFieldCounter);
             imeFieldCounter = msg.showRequestFieldCounter;
-            hasImeFieldCounter = true;
+            hasImeFieldCounter = imeFieldCounter != 0;
+            if (msg.hasShowRequestFieldValue) {
+                imeFieldValue = msg.showRequestFieldValue != null ? msg.showRequestFieldValue : "";
+                ImeListener il = imeListenerRef.get();
+                if (il != null) {
+                    il.onImeTextChanged(imeFieldValue);
+                }
+            }
             synchronized (imeSyncLock) {
                 imeSyncLock.notifyAll();
             }
@@ -537,11 +632,21 @@ public final class RemoteSession {
         if (msg.hasImeBatchEdit) {
             System.out.println("CastHubIME recv batchEdit imeCounter=" + msg.batchImeCounter
                     + " fieldCounter=" + msg.batchFieldCounter);
-            if (!hasImeCounter) {
+            boolean changed = false;
+            if (!hasImeCounter && msg.batchImeCounter != 0) {
                 imeCounter = msg.batchImeCounter;
+                hasImeCounter = true;
+                changed = true;
             }
-            if (!hasImeFieldCounter) {
+            if (!hasImeFieldCounter && msg.batchFieldCounter != 0) {
                 imeFieldCounter = msg.batchFieldCounter;
+                hasImeFieldCounter = true;
+                changed = true;
+            }
+            if (changed) {
+                synchronized (imeSyncLock) {
+                    imeSyncLock.notifyAll();
+                }
             }
         }
         if (msg.hasRemoteError) {

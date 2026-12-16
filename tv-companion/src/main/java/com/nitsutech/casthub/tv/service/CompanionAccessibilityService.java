@@ -30,6 +30,9 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Tracks foreground app package, displays virtual mouse cursor + non-intrusive OSD, and injects gestures/text.
@@ -163,8 +166,24 @@ public class CompanionAccessibilityService extends AccessibilityService {
     public static boolean injectText(String text) {
         CompanionAccessibilityService svc = instance;
         if (svc == null || text == null) return false;
-        svc.mainHandler.post(() -> svc.injectTextOnMain(text));
-        return true;
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return svc.injectTextOnMain(text);
+        }
+        AtomicBoolean applied = new AtomicBoolean(false);
+        CountDownLatch latch = new CountDownLatch(1);
+        svc.mainHandler.post(() -> {
+            try {
+                applied.set(svc.injectTextOnMain(text));
+            } finally {
+                latch.countDown();
+            }
+        });
+        try {
+            latch.await(250L, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return applied.get();
     }
 
     public static boolean performHomeAction() {
@@ -515,21 +534,28 @@ public class CompanionAccessibilityService extends AccessibilityService {
         }
     }
 
-    private void injectTextOnMain(String text) {
+    private boolean injectTextOnMain(String text) {
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (cm != null) {
             cm.setPrimaryClip(ClipData.newPlainText("CastHub", text));
         }
         AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null) return;
+        if (root == null) return false;
+        boolean applied = false;
         AccessibilityNodeInfo focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
-        if (focused != null && focused.isEditable()) {
-            Bundle args = new Bundle();
-            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
-            focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
-            focused.recycle();
+        if (focused != null) {
+            try {
+                if (focused.isEditable()) {
+                    Bundle args = new Bundle();
+                    args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+                    applied = focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+                }
+            } finally {
+                focused.recycle();
+            }
         }
         root.recycle();
+        return applied;
     }
 
     private static final class CursorOverlayView extends View {

@@ -1387,8 +1387,15 @@ public final class YoutubeQueueClient {
         return baos.toString(StandardCharsets.UTF_8.name());
     }
 
+    public static boolean isOfficialYoutubePackage(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return false;
+        return "com.google.android.youtube.tv".equals(pkg)
+                || "com.google.android.youtube.googletv".equals(pkg)
+                || pkg.startsWith("com.google.android.youtube.tv");
+    }
+
     public static boolean isYoutubeOrSmartTubePackage(String pkg) {
-        return "com.google.android.youtube.tv".equals(pkg) || isSmartTubePackage(pkg);
+        return isOfficialYoutubePackage(pkg) || isSmartTubePackage(pkg);
     }
 
     public static boolean isSmartTubePackage(String pkg) {
