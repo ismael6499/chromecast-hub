@@ -28,6 +28,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.nitsutech.casthub.R;
 import com.nitsutech.casthub.companion.YoutubeQueueCache;
 import com.nitsutech.casthub.companion.YoutubeQueueClient;
+import com.nitsutech.casthub.companion.YoutubeTitleResolver;
 
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -40,6 +41,7 @@ import java.util.concurrent.Executors;
 public class YoutubeQueueBottomSheet extends BottomSheetDialogFragment {
     private static final String ARG_TV_ID = "tv_id";
     private static final String ARG_TV_HOST = "tv_host";
+    private static final String ARG_MEDIA_VIDEO_ID = "media_video_id";
     private static final String ARG_MEDIA_TITLE = "media_title";
     private static final String ARG_MEDIA_CHANNEL = "media_channel";
     private static final String ARG_FORCE_FETCH = "force_fetch";
@@ -51,6 +53,7 @@ public class YoutubeQueueBottomSheet extends BottomSheetDialogFragment {
 
     private String tvId = "";
     private String tvHost = "";
+    private String playingVideoId = "";
     private String playingTitle = "";
     private String playingChannel = "";
     private boolean forceFetch;
@@ -74,6 +77,7 @@ public class YoutubeQueueBottomSheet extends BottomSheetDialogFragment {
     public static YoutubeQueueBottomSheet newInstance(
             String tvId,
             String tvHost,
+            String playingVideoId,
             String playingTitle,
             String playingChannel,
             boolean forceFetch,
@@ -82,8 +86,9 @@ public class YoutubeQueueBottomSheet extends BottomSheetDialogFragment {
         Bundle args = new Bundle();
         args.putString(ARG_TV_ID, tvId);
         args.putString(ARG_TV_HOST, tvHost);
-        args.putString(ARG_MEDIA_TITLE, playingTitle != null ? playingTitle : "");
-        args.putString(ARG_MEDIA_CHANNEL, playingChannel != null ? playingChannel : "");
+        args.putString(ARG_MEDIA_VIDEO_ID, YoutubeTitleResolver.extractValidVideoId(playingVideoId));
+        args.putString(ARG_MEDIA_TITLE, YoutubeTitleResolver.sanitizeTitle(playingTitle));
+        args.putString(ARG_MEDIA_CHANNEL, YoutubeTitleResolver.sanitizeTitle(playingChannel));
         args.putBoolean(ARG_FORCE_FETCH, forceFetch);
         args.putBoolean(ARG_SMARTTUBE_MODE, smartTubeMode);
         sheet.setArguments(args);
@@ -96,8 +101,9 @@ public class YoutubeQueueBottomSheet extends BottomSheetDialogFragment {
         if (getArguments() != null) {
             tvId = getArguments().getString(ARG_TV_ID, "");
             tvHost = getArguments().getString(ARG_TV_HOST, "");
-            playingTitle = getArguments().getString(ARG_MEDIA_TITLE, "");
-            playingChannel = getArguments().getString(ARG_MEDIA_CHANNEL, "");
+            playingVideoId = YoutubeTitleResolver.extractValidVideoId(getArguments().getString(ARG_MEDIA_VIDEO_ID, ""));
+            playingTitle = YoutubeTitleResolver.sanitizeTitle(getArguments().getString(ARG_MEDIA_TITLE, ""));
+            playingChannel = YoutubeTitleResolver.sanitizeTitle(getArguments().getString(ARG_MEDIA_CHANNEL, ""));
             forceFetch = getArguments().getBoolean(ARG_FORCE_FETCH, false);
             smartTubeMode = getArguments().getBoolean(ARG_SMARTTUBE_MODE, false);
         }
@@ -218,13 +224,15 @@ public class YoutubeQueueBottomSheet extends BottomSheetDialogFragment {
         return YoutubeQueueCache.cacheKey(tvId, smartTubeMode);
     }
 
-    public void onLiveMediaChanged(String newTitle, String newChannel) {
-        playingTitle = newTitle != null ? newTitle : "";
-        playingChannel = newChannel != null ? newChannel : "";
+    public void onLiveMediaChanged(String newVideoId, String newTitle, String newChannel) {
+        playingVideoId = YoutubeTitleResolver.extractValidVideoId(newVideoId);
+        playingTitle = YoutubeTitleResolver.sanitizeTitle(newTitle);
+        playingChannel = YoutubeTitleResolver.sanitizeTitle(newChannel);
         if (!isAdded() || currentSnapshot == null || currentSnapshot.items.isEmpty()) {
             return;
         }
-        int matched = YoutubeQueueCache.matchAndMarkCurrent(currentSnapshot.items, playingTitle, playingChannel);
+        int matched = YoutubeQueueCache.matchAndMarkCurrent(
+                currentSnapshot.items, playingVideoId, playingTitle, playingChannel);
         if (matched >= 0) {
             adapter.submitItems(currentSnapshot.items);
             YoutubeQueueCache.save(requireContext(), cacheKey(), currentSnapshot);
@@ -242,7 +250,7 @@ public class YoutubeQueueBottomSheet extends BottomSheetDialogFragment {
         snap.items.addAll(cached.items);
         snap.session = YoutubeQueueCache.getActiveSession(tvId);
         cachedListId = cached.listId != null ? cached.listId : "";
-        YoutubeQueueCache.matchAndMarkCurrent(snap.items, playingTitle, playingChannel);
+        YoutubeQueueCache.matchAndMarkCurrent(snap.items, playingVideoId, playingTitle, playingChannel);
 
         currentSnapshot = snap;
         renderSnapshot(snap, true);
@@ -286,6 +294,12 @@ public class YoutubeQueueBottomSheet extends BottomSheetDialogFragment {
 
         executor.execute(() -> {
             try {
+                if (playingTitle.isEmpty() && !playingVideoId.isEmpty()) {
+                    YoutubeTitleResolver.ResolvedMeta resolved = YoutubeTitleResolver.resolveSync(playingVideoId);
+                    if (resolved != null && !YoutubeTitleResolver.isPlaceholderTitle(resolved.title)) {
+                        playingTitle = resolved.title;
+                    }
+                }
                 YoutubeQueueClient.QueueSnapshot snap = null;
                 if (prevSession != null && (!smartTubeMode || !stScreenId.isEmpty())) {
                     try {
@@ -301,6 +315,8 @@ public class YoutubeQueueBottomSheet extends BottomSheetDialogFragment {
                             if (isAdded()) {
                                 YoutubeQueueCache.recordLoungeConnected(requireContext(), tvId);
                             }
+                        } else if (!playingVideoId.isEmpty()) {
+                            snap = queueClient.fetchWatchQueueMetadata(playingVideoId, null);
                         } else {
                             snap = queueClient.fetchQueueBySearch(playingTitle, playingChannel);
                         }
@@ -316,7 +332,7 @@ public class YoutubeQueueBottomSheet extends BottomSheetDialogFragment {
                     if (snap.session != null) {
                         YoutubeQueueCache.saveActiveSession(tvId, snap.session);
                     }
-                    YoutubeQueueCache.matchAndMarkCurrent(snap.items, playingTitle, playingChannel);
+                    YoutubeQueueCache.matchAndMarkCurrent(snap.items, playingVideoId, playingTitle, playingChannel);
                     YoutubeQueueCache.save(requireContext(), cacheKey(), snap);
                 }
                 YoutubeQueueClient.QueueSnapshot finalSnap = snap;

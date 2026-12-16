@@ -102,6 +102,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
     private OmniTvClient.OmniState latestActiveOmniState;
     private String lastArtKey = "";
     private String lastWatchStateSignature = "";
+    private String latestMediaVideoId = "";
     private String latestMediaTitle = "";
     private String latestMediaChannel = "";
     private String latestForegroundPackage = "";
@@ -823,6 +824,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
 
     private void applyCompanionDisconnected() {
         companionReachable = false;
+        latestMediaVideoId = "";
         latestMediaTitle = "";
         latestMediaChannel = "";
         latestForegroundPackage = "";
@@ -854,8 +856,71 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
         }
 
         CompanionClient.MediaInfo media = st.media;
-        latestMediaTitle = media != null && media.title != null ? media.title : "";
-        latestMediaChannel = media != null && media.subtitle != null ? media.subtitle : "";
+        String rawVideoId = media != null
+                ? com.nitsutech.casthub.companion.YoutubeTitleResolver.extractValidVideoId(media.videoId)
+                : "";
+        String sanitizedTitle = media != null
+                ? com.nitsutech.casthub.companion.YoutubeTitleResolver.sanitizeTitle(media.title)
+                : "";
+        String sanitizedSubtitle = media != null
+                ? com.nitsutech.casthub.companion.YoutubeTitleResolver.sanitizeTitle(media.subtitle)
+                : "";
+        if (sanitizedTitle.isEmpty() && !rawVideoId.isEmpty()) {
+            com.nitsutech.casthub.companion.YoutubeTitleResolver.ResolvedMeta cachedMeta =
+                    com.nitsutech.casthub.companion.YoutubeTitleResolver.getCached(rawVideoId);
+            if (cachedMeta != null && !com.nitsutech.casthub.companion.YoutubeTitleResolver.isPlaceholderTitle(cachedMeta.title)) {
+                sanitizedTitle = cachedMeta.title;
+                if (sanitizedSubtitle.isEmpty() && !cachedMeta.author.isEmpty()) {
+                    sanitizedSubtitle = cachedMeta.author;
+                }
+            } else {
+                final String targetVid = rawVideoId;
+                final String targetTvId = tv.getId();
+                com.nitsutech.casthub.companion.YoutubeTitleResolver.resolveAsync(targetVid, (vid, resolved) ->
+                        mainHandler.post(() -> {
+                            if (!companionActivityActive || resolved == null
+                                    || com.nitsutech.casthub.companion.YoutubeTitleResolver.isPlaceholderTitle(resolved.title)) {
+                                return;
+                            }
+                            TvProfile currentTv = app.getProfileStore().getTvById(activeTvId);
+                            if (currentTv == null || !targetTvId.equals(currentTv.getId())
+                                    || !vid.equals(latestMediaVideoId)) {
+                                return;
+                            }
+                            latestMediaTitle = resolved.title;
+                            if (latestMediaChannel.isEmpty() && !resolved.author.isEmpty()) {
+                                latestMediaChannel = resolved.author;
+                            }
+                            setMarqueeText(binding.tvMediaTitle, resolved.title);
+                            if (media != null) {
+                                media.title = resolved.title;
+                                if (media.subtitle == null || media.subtitle.isEmpty()) {
+                                    media.subtitle = latestMediaChannel;
+                                }
+                            }
+                            androidx.fragment.app.Fragment qf = getSupportFragmentManager().findFragmentByTag("youtube_queue");
+                            if (qf instanceof YoutubeQueueBottomSheet) {
+                                ((YoutubeQueueBottomSheet) qf).onLiveMediaChanged(
+                                        latestMediaVideoId, latestMediaTitle, latestMediaChannel);
+                            }
+                            String resolvedSig = currentTv.getId() + "|" + st.volumeLevel + "/" + st.volumeMax
+                                    + "|" + st.volumeMuted + "|" + vid + "|" + resolved.title + "|" + (media != null ? media.state : "");
+                            if (!resolvedSig.equals(lastWatchStateSignature)) {
+                                lastWatchStateSignature = resolvedSig;
+                                WearDataSyncManager.pushLiveStateToWatch(
+                                        this, currentTv, app.getSessionPool().getState(currentTv.getId()), st, latestActiveOmniState);
+                            }
+                        }));
+            }
+        }
+        if (media != null) {
+            media.videoId = rawVideoId;
+            media.title = sanitizedTitle;
+            media.subtitle = sanitizedSubtitle;
+        }
+        latestMediaVideoId = rawVideoId;
+        latestMediaTitle = sanitizedTitle;
+        latestMediaChannel = sanitizedSubtitle;
         latestForegroundPackage = st.foregroundPackage != null ? st.foregroundPackage : "";
         latestMediaPackage = media != null && media.packageName != null ? media.packageName : "";
         com.nitsutech.casthub.companion.YoutubeQueueCache.onCompanionPackagesObserved(
@@ -866,13 +931,19 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
         if (queueAppActive) {
             androidx.fragment.app.Fragment qf = getSupportFragmentManager().findFragmentByTag("youtube_queue");
             if (qf instanceof YoutubeQueueBottomSheet) {
-                ((YoutubeQueueBottomSheet) qf).onLiveMediaChanged(latestMediaTitle, latestMediaChannel);
+                ((YoutubeQueueBottomSheet) qf).onLiveMediaChanged(
+                        latestMediaVideoId, latestMediaTitle, latestMediaChannel);
             }
         }
-        boolean hasMedia = media != null && media.title != null && !media.title.isEmpty();
+        boolean hasMedia = media != null && (!sanitizedTitle.isEmpty() || !rawVideoId.isEmpty());
         if (hasMedia) {
-            setMarqueeText(binding.tvMediaTitle, media.title);
-            String sub = !media.subtitle.isEmpty() ? media.subtitle : media.appLabel;
+            String displayTitle = !sanitizedTitle.isEmpty()
+                    ? sanitizedTitle
+                    : (!media.appLabel.isEmpty()
+                            ? media.appLabel
+                            : (st.foregroundLabel != null ? st.foregroundLabel : ""));
+            setMarqueeText(binding.tvMediaTitle, displayTitle);
+            String sub = !sanitizedSubtitle.isEmpty() ? sanitizedSubtitle : media.appLabel;
             if (!media.state.isEmpty() && !"NONE".equals(media.state)) {
                 sub = (sub.isEmpty() ? "" : sub + " • ") + media.state;
             }
@@ -886,7 +957,9 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
             } else {
                 binding.seekMediaProgress.setVisibility(View.GONE);
             }
-            String artKey = media.packageName + "|" + media.title;
+            String artKey = !rawVideoId.isEmpty()
+                    ? (media.packageName + "|vid:" + rawVideoId)
+                    : (media.packageName + "|" + sanitizedTitle);
             if (media.hasArtwork && !artKey.equals(lastArtKey)) {
                 lastArtKey = artKey;
                 loadArtwork(tv.getHost());
@@ -915,7 +988,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
                             : friendlyAppName(st.foregroundPackage)));
         }
 
-        String mediaKey = media != null ? (media.title + "|" + media.state) : "";
+        String mediaKey = media != null ? (rawVideoId + "|" + sanitizedTitle + "|" + media.state) : "";
         String sig = tv.getId() + "|" + st.volumeLevel + "/" + st.volumeMax + "|" + st.volumeMuted + "|" + mediaKey;
         if (!sig.equals(lastWatchStateSignature)) {
             lastWatchStateSignature = sig;
@@ -939,10 +1012,11 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
         String cacheKey = com.nitsutech.casthub.companion.YoutubeQueueCache.cacheKey(active.getId(), smartTubeMode);
         com.nitsutech.casthub.companion.YoutubeQueueCache.CachedQueue cached =
                 com.nitsutech.casthub.companion.YoutubeQueueCache.load(this, cacheKey);
+        String matchSig = !latestMediaVideoId.isEmpty() ? latestMediaVideoId : latestMediaTitle;
         boolean cacheUsable = cached != null && cached.items != null && !cached.items.isEmpty()
-                && (latestMediaTitle.isEmpty()
+                && (matchSig.isEmpty()
                         || com.nitsutech.casthub.companion.YoutubeQueueCache.matchAndMarkCurrent(
-                                cached.items, latestMediaTitle, latestMediaChannel) >= 0);
+                                cached.items, latestMediaVideoId, latestMediaTitle, latestMediaChannel) >= 0);
 
         boolean unlinkedSmartTube = smartTubeMode
                 && com.nitsutech.casthub.companion.YoutubeQueueCache.getSmartTubeScreenId(this, active.getId()).isEmpty();
@@ -956,6 +1030,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
             YoutubeQueueBottomSheet.newInstance(
                             active.getId(),
                             active.getHost(),
+                            latestMediaVideoId,
                             latestMediaTitle,
                             latestMediaChannel,
                             !cacheUsable,
@@ -972,6 +1047,7 @@ public class MainActivity extends AppCompatActivity implements RemoteSession.Lis
                         YoutubeQueueBottomSheet.newInstance(
                                         active.getId(),
                                         active.getHost(),
+                                        latestMediaVideoId,
                                         latestMediaTitle,
                                         latestMediaChannel,
                                         true,

@@ -28,6 +28,7 @@ public final class CompanionClient {
     public static final class MediaInfo {
         public String packageName = "";
         public String appLabel = "";
+        public String videoId = "";
         public String title = "";
         public String subtitle = "";
         public String state = "NONE";

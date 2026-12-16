@@ -224,6 +224,14 @@ public final class YoutubeQueueCache {
         return YoutubeQueueClient.matchAndMarkCurrent(items, playingTitle, playingChannel);
     }
 
+    public static int matchAndMarkCurrent(
+            List<YoutubeQueueClient.QueueItem> items,
+            String playingVideoId,
+            String playingTitle,
+            String playingChannel) {
+        return YoutubeQueueClient.matchAndMarkCurrent(items, playingVideoId, playingTitle, playingChannel);
+    }
+
     public static String normalizeForMatch(String text) {
         return YoutubeQueueClient.normalizeForMatch(text);
     }

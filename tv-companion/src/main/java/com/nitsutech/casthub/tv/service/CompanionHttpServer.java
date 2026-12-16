@@ -266,6 +266,7 @@ public final class CompanionHttpServer {
         JsonObject mediaObj = new JsonObject();
         mediaObj.addProperty("packageName", media.packageName);
         mediaObj.addProperty("appLabel", media.appLabel);
+        mediaObj.addProperty("videoId", media.videoId);
         mediaObj.addProperty("title", media.title);
         mediaObj.addProperty("subtitle", media.subtitle);
         mediaObj.addProperty("state", media.state);

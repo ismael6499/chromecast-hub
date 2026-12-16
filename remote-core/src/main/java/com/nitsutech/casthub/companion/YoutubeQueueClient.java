@@ -283,6 +283,9 @@ public final class YoutubeQueueClient {
 
     /** Fallback read-only Up Next lookup when SmartTube is not yet paired with a TV link code. */
     public QueueSnapshot fetchQueueBySearch(String playingTitle, String playingChannel) throws IOException {
+        if (YoutubeTitleResolver.isPlaceholderTitle(playingTitle)) {
+            return new QueueSnapshot();
+        }
         String query = ((playingTitle != null ? playingTitle : "") + " "
                 + (playingChannel != null ? playingChannel : "")).trim();
         if (query.isEmpty()) {
@@ -1397,13 +1400,41 @@ public final class YoutubeQueueClient {
             List<QueueItem> items,
             String playingTitle,
             String playingChannel) {
+        return matchAndMarkCurrent(items, null, playingTitle, playingChannel);
+    }
+
+    public static int matchAndMarkCurrent(
+            List<QueueItem> items,
+            String playingVideoId,
+            String playingTitle,
+            String playingChannel) {
         if (items == null || items.isEmpty()) return -1;
+        String validPlayingId = YoutubeTitleResolver.extractValidVideoId(playingVideoId);
+        if (!validPlayingId.isEmpty()) {
+            for (int i = 0; i < items.size(); i++) {
+                String itemVid = YoutubeTitleResolver.extractValidVideoId(items.get(i).videoId);
+                if (validPlayingId.equals(itemVid)) {
+                    for (int j = 0; j < items.size(); j++) {
+                        items.get(j).current = (j == i);
+                    }
+                    return i;
+                }
+            }
+        }
+
+        if (YoutubeTitleResolver.isPlaceholderTitle(playingTitle)) {
+            return -1;
+        }
         String normTarget = normalizeForMatch(playingTitle);
         if (normTarget.isEmpty()) return -1;
         String normChannel = normalizeForMatch(playingChannel);
 
         int exactMatch = -1;
         for (int i = 0; i < items.size(); i++) {
+            String itemVid = YoutubeTitleResolver.extractValidVideoId(items.get(i).videoId);
+            if (!validPlayingId.isEmpty() && !itemVid.isEmpty() && !validPlayingId.equals(itemVid)) {
+                continue;
+            }
             String normItem = normalizeForMatch(items.get(i).title);
             if (normItem.equals(normTarget)) {
                 if (exactMatch < 0) {
@@ -1418,6 +1449,10 @@ public final class YoutubeQueueClient {
         int matched = exactMatch;
         if (matched < 0 && normTarget.length() >= 10) {
             for (int i = 0; i < items.size(); i++) {
+                String itemVid = YoutubeTitleResolver.extractValidVideoId(items.get(i).videoId);
+                if (!validPlayingId.isEmpty() && !itemVid.isEmpty() && !validPlayingId.equals(itemVid)) {
+                    continue;
+                }
                 String normItem = normalizeForMatch(items.get(i).title);
                 if (normItem.length() >= 10
                         && (normItem.startsWith(normTarget) || normTarget.startsWith(normItem))) {

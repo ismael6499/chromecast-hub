@@ -14,6 +14,7 @@ import com.nitsutech.casthub.CastHubApp;
 import com.nitsutech.casthub.R;
 import com.nitsutech.casthub.companion.CompanionClient;
 import com.nitsutech.casthub.companion.OmniTvClient;
+import com.nitsutech.casthub.companion.YoutubeTitleResolver;
 import com.nitsutech.casthub.core.crypto.TvCertificateManager;
 import com.nitsutech.casthub.core.model.TvConnectionState;
 import com.nitsutech.casthub.core.model.TvProfile;
@@ -155,9 +156,22 @@ public final class WearDataSyncManager {
                     obj.addProperty("foregroundPackage", companionStatus.foregroundPackage);
                     obj.addProperty("foregroundLabel", companionStatus.foregroundLabel);
                     if (companionStatus.media != null) {
+                        String videoId = YoutubeTitleResolver.extractValidVideoId(companionStatus.media.videoId);
+                        String title = YoutubeTitleResolver.sanitizeTitle(companionStatus.media.title);
+                        String subtitle = YoutubeTitleResolver.sanitizeTitle(companionStatus.media.subtitle);
+                        if (title.isEmpty() && !videoId.isEmpty()) {
+                            YoutubeTitleResolver.ResolvedMeta cached = YoutubeTitleResolver.getCached(videoId);
+                            if (cached != null && !YoutubeTitleResolver.isPlaceholderTitle(cached.title)) {
+                                title = cached.title;
+                                if (subtitle.isEmpty() && !cached.author.isEmpty()) {
+                                    subtitle = cached.author;
+                                }
+                            }
+                        }
                         obj.addProperty("mediaPackage", companionStatus.media.packageName);
-                        obj.addProperty("mediaTitle", companionStatus.media.title);
-                        obj.addProperty("mediaSubtitle", companionStatus.media.subtitle);
+                        obj.addProperty("mediaVideoId", videoId);
+                        obj.addProperty("mediaTitle", title);
+                        obj.addProperty("mediaSubtitle", subtitle);
                         obj.addProperty("mediaState", companionStatus.media.state);
                     }
                 }

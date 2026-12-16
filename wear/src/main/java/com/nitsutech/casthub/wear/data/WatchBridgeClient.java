@@ -20,6 +20,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.reflect.TypeToken;
 import com.nitsutech.casthub.companion.YoutubeQueueClient;
+import com.nitsutech.casthub.companion.YoutubeTitleResolver;
 import com.nitsutech.casthub.core.crypto.TvCertificateManager;
 import com.nitsutech.casthub.core.model.TvConnectionState;
 import com.nitsutech.casthub.core.model.TvLiveStatus;
@@ -87,6 +88,7 @@ public final class WatchBridgeClient {
         public boolean volumeMuted;
         public String mediaTitle = "";
         public String mediaSubtitle = "";
+        public String mediaVideoId = "";
         public String mediaState = "";
         public String mediaPackage = "";
         public String foregroundLabel = "";
@@ -319,6 +321,7 @@ public final class WatchBridgeClient {
                 liveState.volumeMuted = false;
                 liveState.mediaTitle = "";
                 liveState.mediaSubtitle = "";
+                liveState.mediaVideoId = "";
                 liveState.mediaState = "";
                 liveState.mediaPackage = "";
                 liveState.foregroundLabel = "";
@@ -335,8 +338,12 @@ public final class WatchBridgeClient {
             if (obj.has("volumeLevel")) liveState.volumeLevel = obj.get("volumeLevel").getAsInt();
             if (obj.has("volumeMax")) liveState.volumeMax = obj.get("volumeMax").getAsInt();
             if (obj.has("volumeMuted")) liveState.volumeMuted = obj.get("volumeMuted").getAsBoolean();
-            if (obj.has("mediaTitle")) liveState.mediaTitle = getStr(obj, "mediaTitle");
-            if (obj.has("mediaSubtitle")) liveState.mediaSubtitle = getStr(obj, "mediaSubtitle");
+            String rawVid = obj.has("mediaVideoId") ? getStr(obj, "mediaVideoId") : liveState.mediaVideoId;
+            String rawTitle = obj.has("mediaTitle") ? getStr(obj, "mediaTitle") : liveState.mediaTitle;
+            String rawSub = obj.has("mediaSubtitle") ? getStr(obj, "mediaSubtitle") : liveState.mediaSubtitle;
+            if (obj.has("mediaVideoId") || obj.has("mediaTitle") || obj.has("mediaSubtitle")) {
+                applyMediaMetadataToLiveState(liveState.tvId, rawVid, rawTitle, rawSub);
+            }
             if (obj.has("mediaState")) liveState.mediaState = getStr(obj, "mediaState");
             if (obj.has("mediaPackage")) liveState.mediaPackage = getStr(obj, "mediaPackage");
             if (obj.has("foregroundLabel")) liveState.foregroundLabel = getStr(obj, "foregroundLabel");
@@ -398,11 +405,18 @@ public final class WatchBridgeClient {
             liveState.foregroundPackage = getStr(st, "foregroundPackage");
             if (st.has("media") && st.get("media").isJsonObject()) {
                 JsonObject m = st.getAsJsonObject("media");
-                liveState.mediaTitle = getStr(m, "title");
-                liveState.mediaSubtitle = getStr(m, "subtitle");
+                applyMediaMetadataToLiveState(
+                        active.getId(),
+                        getStr(m, "videoId"),
+                        getStr(m, "title"),
+                        getStr(m, "subtitle"));
                 liveState.mediaState = getStr(m, "state");
                 liveState.mediaPackage = getStr(m, "packageName");
             } else {
+                liveState.mediaVideoId = "";
+                liveState.mediaTitle = "";
+                liveState.mediaSubtitle = "";
+                liveState.mediaState = "";
                 liveState.mediaPackage = "";
             }
             observeDirectPackages(active.getId(), liveState.foregroundPackage, liveState.mediaPackage);
@@ -525,6 +539,7 @@ public final class WatchBridgeClient {
         liveState.volumeMuted = false;
         liveState.mediaTitle = "";
         liveState.mediaSubtitle = "";
+        liveState.mediaVideoId = "";
         liveState.mediaState = "";
         liveState.foregroundLabel = "";
         liveState.omniReachable = false;
@@ -863,6 +878,44 @@ public final class WatchBridgeClient {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    private void applyMediaMetadataToLiveState(
+            String tvId,
+            String rawVideoId,
+            String rawTitle,
+            String rawSubtitle) {
+        String validVid = YoutubeTitleResolver.extractValidVideoId(rawVideoId);
+        String cleanTitle = YoutubeTitleResolver.sanitizeTitle(rawTitle);
+        String cleanSub = YoutubeTitleResolver.sanitizeTitle(rawSubtitle);
+        if (cleanTitle.isEmpty() && !validVid.isEmpty()) {
+            YoutubeTitleResolver.ResolvedMeta cached = YoutubeTitleResolver.getCached(validVid);
+            if (cached != null && !YoutubeTitleResolver.isPlaceholderTitle(cached.title)) {
+                cleanTitle = cached.title;
+                if (cleanSub.isEmpty() && !cached.author.isEmpty()) {
+                    cleanSub = cached.author;
+                }
+            } else {
+                final String targetTvId = tvId != null ? tvId : "";
+                final String targetVid = validVid;
+                YoutubeTitleResolver.resolveAsync(targetVid, (vid, resolved) -> {
+                    if (resolved == null || YoutubeTitleResolver.isPlaceholderTitle(resolved.title)) {
+                        return;
+                    }
+                    if (!targetTvId.equals(liveState.tvId) || !vid.equals(liveState.mediaVideoId)) {
+                        return;
+                    }
+                    liveState.mediaTitle = resolved.title;
+                    if (liveState.mediaSubtitle.isEmpty() && !resolved.author.isEmpty()) {
+                        liveState.mediaSubtitle = resolved.author;
+                    }
+                    notifyLiveState();
+                });
+            }
+        }
+        liveState.mediaVideoId = validVid;
+        liveState.mediaTitle = cleanTitle;
+        liveState.mediaSubtitle = cleanSub;
     }
 
     private void notifyLiveState() {
@@ -1341,6 +1394,7 @@ public final class WatchBridgeClient {
 
     public void fetchYoutubeQueue(
             boolean smartTubeMode,
+            String playingVideoId,
             String playingTitle,
             String playingChannel,
             boolean forceFetch,
@@ -1353,14 +1407,18 @@ public final class WatchBridgeClient {
             mainHandler.post(() -> callback.onResult(err));
             return;
         }
+        String validVid = YoutubeTitleResolver.extractValidVideoId(playingVideoId);
+        String cleanTitle = YoutubeTitleResolver.sanitizeTitle(playingTitle);
+        String cleanChannel = YoutubeTitleResolver.sanitizeTitle(playingChannel);
         String reqId = UUID.randomUUID().toString();
         JsonObject cmd = new JsonObject();
         cmd.addProperty("type", "YT_QUEUE_GET");
         cmd.addProperty("requestId", reqId);
         cmd.addProperty("tvId", active.getId());
         cmd.addProperty("smartTubeMode", smartTubeMode);
-        cmd.addProperty("playingTitle", playingTitle != null ? playingTitle : "");
-        cmd.addProperty("playingChannel", playingChannel != null ? playingChannel : "");
+        cmd.addProperty("playingVideoId", validVid);
+        cmd.addProperty("playingTitle", cleanTitle);
+        cmd.addProperty("playingChannel", cleanChannel);
         cmd.addProperty("forceFetch", forceFetch);
 
         pendingQueueCallbacks.put(reqId, callback);
@@ -1371,7 +1429,7 @@ public final class WatchBridgeClient {
                 return;
             }
             pendingQueueCallbacks.remove(reqId);
-            JsonObject resp = fetchQueueDirect(active, smartTubeMode, playingTitle, playingChannel, forceFetch);
+            JsonObject resp = fetchQueueDirect(active, smartTubeMode, validVid, cleanTitle, cleanChannel, forceFetch);
             mainHandler.post(() -> callback.onResult(resp));
         });
     }
@@ -1518,9 +1576,19 @@ public final class WatchBridgeClient {
     private JsonObject fetchQueueDirect(
             TvProfile active,
             boolean smartTubeMode,
+            String playingVideoId,
             String playingTitle,
             String playingChannel,
             boolean forceFetch) {
+        String validVid = YoutubeTitleResolver.extractValidVideoId(playingVideoId);
+        String resolvedTitle = YoutubeTitleResolver.sanitizeTitle(playingTitle);
+        String cleanChannel = YoutubeTitleResolver.sanitizeTitle(playingChannel);
+        if (resolvedTitle.isEmpty() && !validVid.isEmpty()) {
+            YoutubeTitleResolver.ResolvedMeta resolved = YoutubeTitleResolver.resolveSync(validVid);
+            if (resolved != null && !YoutubeTitleResolver.isPlaceholderTitle(resolved.title)) {
+                resolvedTitle = resolved.title;
+            }
+        }
         JsonObject resp = new JsonObject();
         resp.addProperty("kind", "GET");
         resp.addProperty("smartTubeMode", smartTubeMode);
@@ -1537,9 +1605,10 @@ public final class WatchBridgeClient {
                     JsonObject c = JsonParser.parseString(raw).getAsJsonObject();
                     Type listType = new TypeToken<List<YoutubeQueueClient.QueueItem>>() {}.getType();
                     List<YoutubeQueueClient.QueueItem> items = gson.fromJson(c.get("items"), listType);
+                    String matchSig = !validVid.isEmpty() ? validVid : resolvedTitle;
                     boolean usable = items != null && !items.isEmpty()
-                            && (playingTitle == null || playingTitle.isEmpty()
-                            || YoutubeQueueClient.matchAndMarkCurrent(items, playingTitle, playingChannel) >= 0);
+                            && (matchSig.isEmpty()
+                            || YoutubeQueueClient.matchAndMarkCurrent(items, validVid, resolvedTitle, cleanChannel) >= 0);
                     if (usable) {
                         resp.addProperty("ok", true);
                         resp.addProperty("fromCache", true);
@@ -1567,7 +1636,7 @@ public final class WatchBridgeClient {
             YoutubeQueueClient.QueueSnapshot snap = null;
             if (existing != null && (!smartTubeMode || !stScreenId.isEmpty())) {
                 try {
-                    snap = directQueueClient.refreshQueueWithSession(existing, playingTitle, playingChannel);
+                    snap = directQueueClient.refreshQueueWithSession(existing, resolvedTitle, cleanChannel);
                 } catch (Exception stale) {
                     directQueueSessions.remove(active.getId());
                 }
@@ -1575,17 +1644,19 @@ public final class WatchBridgeClient {
             if (snap == null) {
                 if (smartTubeMode) {
                     if (!stScreenId.isEmpty()) {
-                        snap = directQueueClient.connectAndFetchWithScreenId(stScreenId, playingTitle, playingChannel);
+                        snap = directQueueClient.connectAndFetchWithScreenId(stScreenId, resolvedTitle, cleanChannel);
                         recordDirectLoungeConnected(active.getId());
+                    } else if (!validVid.isEmpty()) {
+                        snap = directQueueClient.fetchWatchQueueMetadata(validVid, null);
                     } else {
-                        snap = directQueueClient.fetchQueueBySearch(playingTitle, playingChannel);
+                        snap = directQueueClient.fetchQueueBySearch(resolvedTitle, cleanChannel);
                     }
                 } else {
                     snap = directQueueClient.connectAndFetchQueue(active.getHost());
                     recordDirectLoungeConnected(active.getId());
                 }
             }
-            YoutubeQueueClient.matchAndMarkCurrent(snap.items, playingTitle, playingChannel);
+            YoutubeQueueClient.matchAndMarkCurrent(snap.items, validVid, resolvedTitle, cleanChannel);
             saveDirectQueueCache(cacheKey, snap);
             if (snap.session != null) {
                 directQueueSessions.put(active.getId(), snap.session);

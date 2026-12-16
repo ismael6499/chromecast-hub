@@ -1120,9 +1120,10 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         TvProfile active = app.getProfileStore().getActiveOrFirstTv();
         TvConnectionState connState = resolveEffectiveConnectionState(active, st);
         if (mediaTitle != null) {
+            String cleanMediaTitle = com.nitsutech.casthub.companion.YoutubeTitleResolver.sanitizeTitle(st.mediaTitle);
             String nextTitle;
-            if (st.mediaTitle != null && !st.mediaTitle.isEmpty()) {
-                nextTitle = st.mediaTitle;
+            if (!cleanMediaTitle.isEmpty()) {
+                nextTitle = cleanMediaTitle;
             } else if (connState == TvConnectionState.CONNECTED
                     && st.foregroundLabel != null && !st.foregroundLabel.isEmpty()) {
                 nextTitle = st.foregroundLabel;
@@ -1803,8 +1804,7 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         WatchBridgeClient.LiveWatchState st = app.getBridgeClient().getLiveState();
         dlgQueueSmartTubeMode = isSmartTubeActive(st);
         dlgQueueItems.clear();
-        dlgQueueLastMediaSig = (st.mediaTitle != null ? st.mediaTitle : "")
-                + "|" + (st.mediaSubtitle != null ? st.mediaSubtitle : "");
+        dlgQueueLastMediaSig = mediaQueueSignature(st);
 
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_wear_youtube_queue, null);
         dlgQueueSubtitle = view.findViewById(R.id.tvWearQueueSubtitle);
@@ -1859,9 +1859,10 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
         dlgQueueSubtitle.setText(R.string.yt_queue_subtitle_loading);
 
         WatchBridgeClient.LiveWatchState st = app.getBridgeClient().getLiveState();
-        String title = st.mediaTitle != null ? st.mediaTitle : "";
-        String channel = st.mediaSubtitle != null ? st.mediaSubtitle : "";
-        app.getBridgeClient().fetchYoutubeQueue(dlgQueueSmartTubeMode, title, channel, forceFetch, res -> {
+        String videoId = com.nitsutech.casthub.companion.YoutubeTitleResolver.extractValidVideoId(st.mediaVideoId);
+        String title = com.nitsutech.casthub.companion.YoutubeTitleResolver.sanitizeTitle(st.mediaTitle);
+        String channel = com.nitsutech.casthub.companion.YoutubeTitleResolver.sanitizeTitle(st.mediaSubtitle);
+        app.getBridgeClient().fetchYoutubeQueue(dlgQueueSmartTubeMode, videoId, title, channel, forceFetch, res -> {
             if (activeQueueDialog == null || !activeQueueDialog.isShowing()) return;
             boolean ok = res != null && res.has("ok") && res.get("ok").getAsBoolean();
             boolean needsWarning = res != null && res.has("needsWarning") && res.get("needsWarning").getAsBoolean();
@@ -2028,17 +2029,26 @@ public class WearMainActivity extends AppCompatActivity implements WatchBridgeCl
                 .show();
     }
 
+    private static String mediaQueueSignature(WatchBridgeClient.LiveWatchState st) {
+        if (st == null) return "";
+        return com.nitsutech.casthub.companion.YoutubeTitleResolver.extractValidVideoId(st.mediaVideoId)
+                + "|" + com.nitsutech.casthub.companion.YoutubeTitleResolver.sanitizeTitle(st.mediaTitle)
+                + "|" + com.nitsutech.casthub.companion.YoutubeTitleResolver.sanitizeTitle(st.mediaSubtitle);
+    }
+
     private void onLiveMediaUpdatedForQueue(WatchBridgeClient.LiveWatchState st) {
         if (activeQueueDialog == null || !activeQueueDialog.isShowing() || dlgQueueItems.isEmpty()) {
             return;
         }
-        String sig = (st.mediaTitle != null ? st.mediaTitle : "")
-                + "|" + (st.mediaSubtitle != null ? st.mediaSubtitle : "");
+        String sig = mediaQueueSignature(st);
         if (sig.equals(dlgQueueLastMediaSig)) {
             return;
         }
         dlgQueueLastMediaSig = sig;
-        int matched = YoutubeQueueClient.matchAndMarkCurrent(dlgQueueItems, st.mediaTitle, st.mediaSubtitle);
+        String videoId = com.nitsutech.casthub.companion.YoutubeTitleResolver.extractValidVideoId(st.mediaVideoId);
+        String title = com.nitsutech.casthub.companion.YoutubeTitleResolver.sanitizeTitle(st.mediaTitle);
+        String channel = com.nitsutech.casthub.companion.YoutubeTitleResolver.sanitizeTitle(st.mediaSubtitle);
+        int matched = YoutubeQueueClient.matchAndMarkCurrent(dlgQueueItems, videoId, title, channel);
         if (matched >= 0 && dlgQueueAdapter != null) {
             dlgQueueAdapter.notifyDataSetChanged();
         }

@@ -17,6 +17,7 @@ import com.nitsutech.casthub.companion.CompanionClient;
 import com.nitsutech.casthub.companion.OmniTvClient;
 import com.nitsutech.casthub.companion.YoutubeQueueCache;
 import com.nitsutech.casthub.companion.YoutubeQueueClient;
+import com.nitsutech.casthub.companion.YoutubeTitleResolver;
 import com.nitsutech.casthub.core.model.TvConnectionState;
 import com.nitsutech.casthub.core.model.TvLiveStatus;
 import com.nitsutech.casthub.core.model.TvProfile;
@@ -451,6 +452,43 @@ public class PhoneWearListenerService extends WearableListenerService {
         if (cs != null) {
             String mediaPkg = cs.media != null ? cs.media.packageName : "";
             YoutubeQueueCache.onCompanionPackagesObserved(this, active.getId(), cs.foregroundPackage, mediaPkg);
+            if (cs.media != null) {
+                cs.media.videoId = YoutubeTitleResolver.extractValidVideoId(cs.media.videoId);
+                cs.media.title = YoutubeTitleResolver.sanitizeTitle(cs.media.title);
+                cs.media.subtitle = YoutubeTitleResolver.sanitizeTitle(cs.media.subtitle);
+                if (cs.media.title.isEmpty() && !cs.media.videoId.isEmpty()) {
+                    YoutubeTitleResolver.ResolvedMeta cached = YoutubeTitleResolver.getCached(cs.media.videoId);
+                    if (cached != null && !YoutubeTitleResolver.isPlaceholderTitle(cached.title)) {
+                        cs.media.title = cached.title;
+                        if (cs.media.subtitle.isEmpty() && !cached.author.isEmpty()) {
+                            cs.media.subtitle = cached.author;
+                        }
+                    } else {
+                        final CompanionClient.CompanionStatus pendingCs = cs;
+                        final TvProfile pendingTv = active;
+                        final String targetVid = cs.media.videoId;
+                        YoutubeTitleResolver.resolveAsync(targetVid, (vid, resolved) -> {
+                            if (!vid.equals(targetVid) || resolved == null || YoutubeTitleResolver.isPlaceholderTitle(resolved.title)) {
+                                return;
+                            }
+                            TvProfile currentActive = app.getProfileStore().getActiveOrFirstTv();
+                            if (currentActive == null || !pendingTv.getId().equals(currentActive.getId())) {
+                                return;
+                            }
+                            pendingCs.media.title = resolved.title;
+                            if (pendingCs.media.subtitle.isEmpty() && !resolved.author.isEmpty()) {
+                                pendingCs.media.subtitle = resolved.author;
+                            }
+                            WearDataSyncManager.pushLiveStateToWatch(
+                                    this,
+                                    currentActive,
+                                    app.getSessionPool().getState(currentActive.getId()),
+                                    pendingCs,
+                                    null);
+                        });
+                    }
+                }
+            }
         }
         if (cs == null) {
             com.nitsutech.casthub.core.model.TvLiveStatus live =
@@ -495,11 +533,19 @@ public class PhoneWearListenerService extends WearableListenerService {
     private void handleWearQueueGet(String sourceNodeId, TvProfile target, JsonObject cmd) {
         String requestId = getStr(cmd, "requestId");
         boolean smartTubeMode = cmd.has("smartTubeMode") && cmd.get("smartTubeMode").getAsBoolean();
-        String playingTitle = getStr(cmd, "playingTitle");
-        String playingChannel = getStr(cmd, "playingChannel");
+        String playingVideoId = YoutubeTitleResolver.extractValidVideoId(getStr(cmd, "playingVideoId"));
+        String rawPlayingTitle = YoutubeTitleResolver.sanitizeTitle(getStr(cmd, "playingTitle"));
+        String playingChannel = YoutubeTitleResolver.sanitizeTitle(getStr(cmd, "playingChannel"));
         boolean forceFetch = cmd.has("forceFetch") && cmd.get("forceFetch").getAsBoolean();
 
         QUEUE_EXECUTOR.execute(() -> {
+            String playingTitle = rawPlayingTitle;
+            if (playingTitle.isEmpty() && !playingVideoId.isEmpty()) {
+                YoutubeTitleResolver.ResolvedMeta resolved = YoutubeTitleResolver.resolveSync(playingVideoId);
+                if (resolved != null && !YoutubeTitleResolver.isPlaceholderTitle(resolved.title)) {
+                    playingTitle = resolved.title;
+                }
+            }
             JsonObject resp = new JsonObject();
             resp.addProperty("kind", "GET");
             resp.addProperty("requestId", requestId);
@@ -513,10 +559,11 @@ public class PhoneWearListenerService extends WearableListenerService {
 
             if (!forceFetch) {
                 YoutubeQueueCache.CachedQueue cached = YoutubeQueueCache.load(this, cacheKey);
+                String matchSig = !playingVideoId.isEmpty() ? playingVideoId : playingTitle;
                 boolean cacheUsable = cached != null && cached.items != null && !cached.items.isEmpty()
-                        && (playingTitle.isEmpty()
+                        && (matchSig.isEmpty()
                         || YoutubeQueueCache.matchAndMarkCurrent(
-                        cached.items, playingTitle, playingChannel) >= 0);
+                        cached.items, playingVideoId, playingTitle, playingChannel) >= 0);
                 if (cacheUsable) {
                     resp.addProperty("ok", true);
                     resp.addProperty("fromCache", true);
@@ -560,6 +607,8 @@ public class PhoneWearListenerService extends WearableListenerService {
                         if (!stScreenId.isEmpty()) {
                             snap = QUEUE_CLIENT.connectAndFetchWithScreenId(stScreenId, playingTitle, playingChannel);
                             YoutubeQueueCache.recordLoungeConnected(this, target.getId());
+                        } else if (!playingVideoId.isEmpty()) {
+                            snap = QUEUE_CLIENT.fetchWatchQueueMetadata(playingVideoId, null);
                         } else {
                             snap = QUEUE_CLIENT.fetchQueueBySearch(playingTitle, playingChannel);
                         }
@@ -568,7 +617,7 @@ public class PhoneWearListenerService extends WearableListenerService {
                         YoutubeQueueCache.recordLoungeConnected(this, target.getId());
                     }
                 }
-                YoutubeQueueCache.matchAndMarkCurrent(snap.items, playingTitle, playingChannel);
+                YoutubeQueueCache.matchAndMarkCurrent(snap.items, playingVideoId, playingTitle, playingChannel);
                 YoutubeQueueCache.save(this, cacheKey, snap);
                 if (snap.session != null) {
                     WEAR_QUEUE_SESSIONS.put(target.getId(), snap.session);
